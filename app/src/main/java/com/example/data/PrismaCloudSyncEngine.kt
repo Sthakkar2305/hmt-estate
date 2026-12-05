@@ -18,7 +18,7 @@ data class PrismaCloudSyncState(
     val isConnectedToCloud: Boolean = false,
     val statusBadge: String = "Prisma PostgreSQL • Local Cache Ready (Await Vercel URL)",
     val lastSyncedTime: String = "Not synced yet",
-    val activeBackendUrl: String = "https://vastum-himmatnagar.vercel.app/api/",
+    val activeBackendUrl: String = "https://backend-kappa-eosin-51.vercel.app/api/",
     val remotePropertyCount: Int = 0
 )
 

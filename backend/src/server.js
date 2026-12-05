@@ -54,7 +54,24 @@ const COMING_SOON_GUJARAT_CITIES = [
   'Rajkot'
 ];
 
-// 0. ANDROID DIGITAL ASSET LINKS (Connected to signing.keystore SHA-256 & com.aistudio.vastumestate.kxpqzr)
+// 0A. ROOT & /API STATUS ENDPOINTS (Prevents "Cannot GET /" when opened in browser)
+app.get(['/', '/api'], (req, res) => {
+  return res.status(200).json({
+    success: true,
+    app: 'HMT Estate (Himmatnagar, Sabarkantha)',
+    status: 'Serverless API Running on Vercel',
+    activeCity: ACTIVE_LAUNCH_CITY,
+    databaseConfigured: env.database.isConfigured,
+    endpoints: {
+      health: '/api/health',
+      realtimeSnapshot: '/api/realtime/snapshot',
+      realtimePush: '/api/realtime/push',
+      assetLinks: '/.well-known/assetlinks.json'
+    }
+  });
+});
+
+// 0B. ANDROID DIGITAL ASSET LINKS (Connected to signing.keystore SHA-256 & com.aistudio.vastumestate.kxpqzr)
 app.get('/.well-known/assetlinks.json', (req, res) => {
   res.type('application/json');
   return res.json([

@@ -71,7 +71,7 @@ const env = Object.freeze({
   server: {
     nodeEnv: process.env.NODE_ENV || 'production',
     port: Number(process.env.PORT || 4000),
-    backendBaseUrl: process.env.BACKEND_BASE_URL || 'https://vastum-himmatnagar.vercel.app/api/',
+    backendBaseUrl: process.env.BACKEND_BASE_URL || 'https://backend-kappa-eosin-51.vercel.app/api/',
     activeCity: process.env.ACTIVE_LAUNCH_CITY || 'Himmatnagar',
     activeDistrict: process.env.ACTIVE_DISTRICT || 'Sabarkantha',
     activeState: process.env.ACTIVE_STATE || 'Gujarat',

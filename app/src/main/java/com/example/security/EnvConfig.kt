@@ -19,9 +19,9 @@ object EnvConfig {
     val backendBaseUrl: String
         get() {
             val raw = runCatching { BuildConfig.BACKEND_BASE_URL }
-                .getOrDefault("https://vastum-himmatnagar.vercel.app/api/")
+                .getOrDefault("https://backend-kappa-eosin-51.vercel.app/api/")
                 .trim()
-                .ifBlank { "https://vastum-himmatnagar.vercel.app/api/" }
+                .ifBlank { "https://backend-kappa-eosin-51.vercel.app/api/" }
             return if (raw.endsWith("/")) raw else "$raw/"
         }
 
