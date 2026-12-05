@@ -1,0 +1,319 @@
+// Vastum Estate (Himmatnagar, Sabarkantha Edition) — Prisma + Serverless PostgreSQL Schema
+// Optimized for Vercel Postgres / Neon / Supabase / Railway with connection pooling (pgbouncer)
+// Allows real-time cloud access from anywhere across devices.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+model User {
+  id               String          @id @default(uuid())
+  fullName         String          @map("full_name")
+  email            String          @unique
+  phoneEncrypted   String          @map("phone_encrypted")
+  passwordHash     String          @map("password_hash")
+  isEmailVerified  Boolean         @default(false) @map("is_email_verified")
+  accountStatus    String          @default("ACTIVE") @map("account_status")
+  deletedAt        DateTime?       @map("deleted_at")
+  createdAt        DateTime        @default(now()) @map("created_at")
+  updatedAt        DateTime        @updatedAt @map("updated_at")
+
+  userRoles        UserRole[]
+  properties       Property[]      @relation("OwnerProperties")
+  bookings         Booking[]       @relation("CustomerBookings")
+  favorites        Favorite[]
+  notifications    Notification[]
+  payments         Payment[]
+  refreshTokens    RefreshToken[]
+  auditLogs        AuditLog[]
+
+  @@index([email])
+  @@map("users")
+}
+
+model Role {
+  id        Int        @id @default(autoincrement())
+  name      String     @unique // OWNER, USER, ADMIN
+  userRoles UserRole[]
+
+  @@map("roles")
+}
+
+model UserRole {
+  id         String   @id @default(uuid())
+  userId     String   @map("user_id")
+  roleId     Int      @map("role_id")
+  assignedAt DateTime @default(now()) @map("assigned_at")
+
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role       Role     @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, roleId])
+  @@map("user_roles")
+}
+
+model Property {
+  id                  String            @id @default(uuid())
+  ownerId             String            @map("owner_id")
+  title               String
+  projectTitle        String            @map("project_title")
+  propertyCategory    String            @map("property_category")
+  listingType         String            @map("listing_type") // BUY, RENT
+  description         String
+  areaSqFt            Int               @map("area_sq_ft")
+  bedrooms            Int               @default(0)
+  bathrooms           Int               @default(1)
+  floorNumber         String            @map("floor_number")
+  furnishingStatus    String            @map("furnishing_status")
+  parkingAvailable    Boolean           @default(true) @map("parking_available")
+  priceInLakhs        Float             @map("price_in_lakhs")
+  securityDepositLakhs Float            @default(0) @map("security_deposit_lakhs")
+  maintenanceInr      Int               @default(0) @map("maintenance_inr")
+  isNegotiable        Boolean           @default(true) @map("is_negotiable")
+  state               String            @default("Gujarat")
+  city                String            @default("Himmatnagar")
+  locality            String
+  fullAddress         String            @map("full_address")
+  pinCode             String            @default("383001") @map("pin_code")
+  latitude            Float             @default(23.5969)
+  longitude           Float             @default(72.9698)
+  reraNumber          String?           @map("rera_number")
+  isVaastuCompliant   Boolean           @default(true) @map("is_vaastu_compliant")
+  photoAnglesCsv      String            @default("Front View,Interior Living,Master Suite") @map("photo_angles_csv")
+  amenitiesCsv        String            @default("100% Ishanya Vaastu,24x7 Security") @map("amenities_csv")
+  moderationStatus    String            @default("ACTIVE") @map("moderation_status")
+  rejectionReason     String?           @map("rejection_reason")
+  isVerified          Boolean           @default(true) @map("is_verified")
+  isFeatured          Boolean           @default(false) @map("is_featured")
+  expiresAt           DateTime?         @map("expires_at")
+  deletedAt           DateTime?         @map("deleted_at")
+  createdAt           DateTime          @default(now()) @map("created_at")
+  updatedAt           DateTime          @updatedAt @map("updated_at")
+
+  owner               User              @relation("OwnerProperties", fields: [ownerId], references: [id])
+  images              PropertyImage[]
+  amenities           PropertyAmenity[]
+  bookings            Booking[]
+  slots               BookingSlot[]
+  favorites           Favorite[]
+  subscriptions       ListingSubscription[]
+  payments            Payment[]
+
+  @@index([city, locality, listingType, propertyCategory, moderationStatus])
+  @@index([updatedAt])
+  @@map("properties")
+}
+
+model PropertyImage {
+  id           String   @id @default(uuid())
+  propertyId   String   @map("property_id")
+  objectKey    String   @map("object_key")
+  angleLabel   String   @map("angle_label")
+  displayOrder Int      @default(0) @map("display_order")
+  mimeType     String   @map("mime_type")
+  sizeBytes    Int      @map("size_bytes")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  property     Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+
+  @@index([propertyId, displayOrder])
+  @@map("property_images")
+}
+
+model Amenity {
+  id         Int               @id @default(autoincrement())
+  name       String            @unique
+  iconName   String            @map("icon_name")
+  properties PropertyAmenity[]
+
+  @@map("amenities")
+}
+
+model PropertyAmenity {
+  propertyId String   @map("property_id")
+  amenityId  Int      @map("amenity_id")
+
+  property   Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  amenity    Amenity  @relation(fields: [amenityId], references: [id], onDelete: Cascade)
+
+  @@id([propertyId, amenityId])
+  @@map("property_amenities")
+}
+
+model BookingSlot {
+  id          String   @id @default(uuid())
+  propertyId  String   @map("property_id")
+  dayOfWeek   Int      @map("day_of_week")
+  slotLabel   String   @map("slot_label")
+  isAvailable Boolean  @default(true) @map("is_available")
+
+  property    Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+
+  @@unique([propertyId, dayOfWeek, slotLabel])
+  @@map("booking_slots")
+}
+
+model Booking {
+  id              String   @id @default(uuid())
+  propertyId      String   @map("property_id")
+  customerId      String   @map("customer_id")
+  propertyTitle   String   @default("") @map("property_title")
+  localityAndCity String   @default("Himmatnagar") @map("locality_and_city")
+  visitorAlias    String   @default("Verified Buyer") @map("visitor_alias")
+  visitDate       String   @map("visit_date")
+  timeSlot        String   @map("time_slot")
+  visitMode       String   @default("In-Person Guided Visit") @map("visit_mode")
+  customerMessage String?  @map("customer_message")
+  ownerNote       String?  @map("owner_note")
+  status          String   @default("Pending")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  property        Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  customer        User     @relation("CustomerBookings", fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@unique([propertyId, customerId, visitDate, timeSlot])
+  @@index([propertyId, status])
+  @@index([updatedAt])
+  @@map("bookings")
+}
+
+model ListingPlan {
+  id            String                @id @default(uuid())
+  code          String                @unique
+  name          String
+  feeInr        Decimal               @map("fee_inr") @db.Decimal(10, 2)
+  validityDays  Int                   @map("validity_days")
+  isFeatured    Boolean               @default(false) @map("is_featured")
+  isActive      Boolean               @default(true) @map("is_active")
+  subscriptions ListingSubscription[]
+
+  @@map("listing_plans")
+}
+
+model ListingSubscription {
+  id          String      @id @default(uuid())
+  propertyId  String      @map("property_id")
+  planId      String      @map("plan_id")
+  paymentId   String      @unique @map("payment_id")
+  startsAt    DateTime    @map("starts_at")
+  expiresAt   DateTime    @map("expires_at")
+  status      String      @default("ACTIVE")
+
+  property    Property    @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  plan        ListingPlan @relation(fields: [planId], references: [id])
+  payment     Payment     @relation(fields: [paymentId], references: [id])
+
+  @@map("listing_subscriptions")
+}
+
+model Payment {
+  id                  String               @id @default(uuid())
+  userId              String               @map("user_id")
+  propertyId          String               @map("property_id")
+  razorpayOrderId     String               @unique @map("razorpay_order_id")
+  razorpayPaymentId   String?              @unique @map("razorpay_payment_id")
+  razorpaySignature   String?              @map("razorpay_signature")
+  webhookEventId      String?              @unique @map("webhook_event_id")
+  planType            String               @map("plan_type")
+  amountInr           Int                  @map("amount_inr")
+  gstInr              Int                  @map("gst_inr")
+  totalAmountInr      Int                  @map("total_amount_inr")
+  status              String               @default("CAPTURED")
+  createdAt           DateTime             @default(now()) @map("created_at")
+  updatedAt           DateTime             @updatedAt @map("updated_at")
+
+  user                User                 @relation(fields: [userId], references: [id])
+  property            Property             @relation(fields: [propertyId], references: [id])
+  invoice             Invoice?
+  subscription        ListingSubscription?
+
+  @@index([userId, status])
+  @@map("payments")
+}
+
+model Invoice {
+  id            String   @id @default(uuid())
+  invoiceNumber String   @unique @map("invoice_number")
+  paymentId     String   @unique @map("payment_id")
+  gstinNumber   String   @default("24AABCV4910Q1Z4") @map("gstin_number")
+  pdfStorageKey String   @map("pdf_storage_key")
+  issuedAt      DateTime @default(now()) @map("issued_at")
+
+  payment       Payment  @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+
+  @@map("invoices")
+}
+
+model Favorite {
+  userId     String   @map("user_id")
+  propertyId String   @map("property_id")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  property   Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+
+  @@id([userId, propertyId])
+  @@map("favorites")
+}
+
+model Notification {
+  id        String   @id @default(uuid())
+  userId    String   @map("user_id")
+  title     String
+  body      String
+  eventType String   @map("event_type")
+  isRead    Boolean  @default(false) @map("is_read")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead])
+  @@map("notifications")
+}
+
+model RefreshToken {
+  id          String    @id @default(uuid())
+  userId      String    @map("user_id")
+  tokenHash   String    @unique @map("token_hash")
+  familyId    String    @map("family_id")
+  isRevoked   Boolean   @default(false) @map("is_revoked")
+  expiresAt   DateTime  @map("expires_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRevoked])
+  @@map("refresh_tokens")
+}
+
+model AuditLog {
+  id         String   @id @default(uuid())
+  actorId    String?  @map("actor_id")
+  action     String
+  entityType String   @map("entity_type")
+  entityId   String   @map("entity_id")
+  ipAddress  String   @map("ip_address")
+  metadata   String?
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  actor      User?    @relation(fields: [actorId], references: [id])
+
+  @@index([entityType, entityId])
+  @@map("audit_logs")
+}
+
+model AdminSetting {
+  key         String   @id
+  value       String
+  description String
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@map("admin_settings")
+}

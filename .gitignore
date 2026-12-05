@@ -1,0 +1,80 @@
+# ============================================================================
+# Vastum Estate (Himmatnagar, Sabarkantha) — Security-Hardened Git Ignore
+# Prevents accidental commits of .env secrets, Prisma DB URLs, Razorpay keys,
+# Android Keystores, Node modules, and Vercel deployment artifacts to GitHub.
+# ============================================================================
+
+# 1. Environment & Secret Files (NEVER COMMIT REAL SECRETS)
+.env
+.env.*
+**/.env
+**/.env.*
+!.env.example
+!**/.env.example
+backend/.env
+backend/.env.*
+!backend/.env.example
+app/.env
+
+# 2. Android Signing Keystores, Private Keys & Certificates
+*.jks
+*.keystore
+signing.keystore
+signing-key-info.txt
+*.p12
+*.pfx
+*.pem
+*.key
+*.crt
+*.der
+debug.keystore
+debug.keystore.base64
+my-upload-key.jks
+keystore.properties
+
+# 3. Android & Gradle Build Artifacts
+*.iml
+.gradle/
+.kotlin/
+/local.properties
+local.properties
+/.idea/caches
+/.idea/libraries
+/.idea/modules.xml
+/.idea/workspace.xml
+/.idea/navEditor.xml
+/.idea/assetWizardSettings.xml
+.DS_Store
+/build/
+app/build/
+/captures/
+.externalNativeBuild/
+.cxx/
+*.apk
+*.aab
+*.ap_
+*.dex
+
+# 4. Node.js, Prisma PostgreSQL & Vercel Serverless Artifacts
+node_modules/
+**/node_modules/
+.vercel/
+**/.vercel/
+.prisma/
+dist/
+coverage/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# 5. OS, Editor & Temporary Backup Files
+Thumbs.db
+*.swp
+*.swo
+*~
+*.bak
+*.tmp
+*.sql.gz
+*.dump

@@ -1,0 +1,6 @@
+{
+  "name": "HMT Estate",
+  "description": "Indian real estate and property marketplace for buying, renting, listing properties, and booking verified site visits.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

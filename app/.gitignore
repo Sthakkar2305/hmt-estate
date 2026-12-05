@@ -1,0 +1,9 @@
+/build
+/.cxx
+.env
+.env.*
+!.env.example
+*.jks
+*.keystore
+*.apk
+*.aab

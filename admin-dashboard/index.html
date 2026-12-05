@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Vastum Estate — Admin Moderation & Revenue Console</title>
+  <style>
+    :root {
+      --bg: #FAF7F2;
+      --card: #FFFFFF;
+      --emerald: #0F3D3E;
+      --terracotta: #C85A32;
+      --gold: #D4AF37;
+      --text: #1B2424;
+      --muted: #5C6B6B;
+      --border: #E5DEC9;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+    body { background: var(--bg); color: var(--text); padding: 24px; }
+    header { display: flex; justify-content: space-between; align-items: center; padding-bottom: 20px; border-bottom: 2px solid var(--border); margin-bottom: 24px; }
+    .brand h1 { color: var(--emerald); font-size: 1.6rem; }
+    .brand span { font-size: 0.875rem; color: var(--muted); }
+    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; margin-bottom: 28px; }
+    .kpi-card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 18px; }
+    .kpi-card .label { font-size: 0.8rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+    .kpi-card .value { font-size: 1.75rem; font-weight: 700; color: var(--emerald); margin-top: 6px; }
+    .panel { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 20px; margin-bottom: 24px; }
+    .panel h2 { font-size: 1.15rem; color: var(--emerald); margin-bottom: 14px; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+    th, td { text-align: left; padding: 12px; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-weight: 600; }
+    .btn { padding: 6px 12px; border-radius: 8px; border: none; cursor: pointer; font-weight: 600; font-size: 0.8rem; }
+    .btn-approve { background: var(--emerald); color: #fff; }
+    .btn-reject { background: #FCE8E6; color: #C5221F; margin-left: 6px; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <h1>Vastum Estate • Admin Command Center</h1>
+      <span>Gujarat & Pan-India Property Marketplace • Razorpay Revenue & RERA Moderation</span>
+    </div>
+    <div><strong>Role:</strong> Platform SuperAdmin</div>
+  </header>
+
+  <section class="kpi-grid">
+    <div class="kpi-card"><div class="label">Total Registered Users</div><div class="value">1,482</div></div>
+    <div class="kpi-card"><div class="label">Active Listings</div><div class="value">318</div></div>
+    <div class="kpi-card"><div class="label">Pending Moderation</div><div class="value">7</div></div>
+    <div class="kpi-card"><div class="label">Total Platform Revenue</div><div class="value">₹4,82,620</div></div>
+  </section>
+
+  <section class="panel">
+    <h2>Pending Property Approvals (Post-Razorpay Verification)</h2>
+    <table>
+      <thead>
+        <tr><th>Property Title</th><th>Category</th><th>City / Locality</th><th>Price</th><th>Photos</th><th>Payment ID</th><th>Actions</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>4 BHK Sky Villa at Iskcon Ambli Road</td>
+          <td>Apartments and flats</td>
+          <td>Ahmedabad • Satellite</td>
+          <td>₹3.45 Cr</td>
+          <td>5 Verified Angles</td>
+          <td>pay_P9xVastum8821</td>
+          <td>
+            <button class="btn btn-approve">Approve & Publish</button>
+            <button class="btn btn-reject">Reject</button>
+          </td>
+        </tr>
+        <tr>
+          <td>Prime Commercial Showroom at CG Road</td>
+          <td>Showrooms</td>
+          <td>Ahmedabad • Navrangpura</td>
+          <td>₹1.85 L / mo</td>
+          <td>4 Verified Angles</td>
+          <td>pay_P9xVastum8849</td>
+          <td>
+            <button class="btn btn-approve">Approve & Publish</button>
+            <button class="btn btn-reject">Reject</button>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+</body>
+</html>

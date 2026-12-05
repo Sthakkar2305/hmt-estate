@@ -1,0 +1,16 @@
+# Backend Environment & Prisma Secrets (Never commit to GitHub)
+.env
+.env.*
+!.env.example
+
+# Dependencies & Vercel Build Cache
+node_modules/
+.vercel/
+dist/
+coverage/
+
+# Logs & Database Dumps
+*.log
+npm-debug.log*
+*.sql.gz
+*.dump

@@ -1,0 +1,15 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls",
+      "delegate_permission/common.get_login_creds"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.aistudio.vastumestate.kxpqzr",
+      "sha256_cert_fingerprints": [
+        "69:80:FD:C1:9B:01:DE:27:D2:1E:2F:6D:04:02:F5:EB:54:C3:EA:C6:57:32:74:75:E8:7B:6D:1C:68:EF:DF:93"
+      ]
+    }
+  }
+]

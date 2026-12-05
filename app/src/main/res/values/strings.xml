@@ -1,0 +1,20 @@
+<resources>
+    <string name="app_name">HMT Estate</string>
+    <string name="tagline">RERA-Verified Luxury &amp; Vaastu Homes Across India</string>
+    <string name="nav_explore">Explore</string>
+    <string name="nav_saved">Shortlist</string>
+    <string name="nav_visits">Site Visits</string>
+    <string name="nav_post">Post Property</string>
+    <string name="nav_emi">EMI &amp; Costs</string>
+    <string name="search_hint">Search locality, project, or builder...</string>
+    <string name="mode_buy">Buy</string>
+    <string name="mode_rent">Rent</string>
+    <string name="rera_verified">RERA Verified</string>
+    <string name="vaastu_compliant">Vaastu Compliant</string>
+    <string name="schedule_visit">Book Site Visit</string>
+    <string name="calculate_emi">Calculate EMI &amp; Stamp Duty</string>
+    <string name="empty_saved_title">No Shortlisted Properties Yet</string>
+    <string name="empty_saved_subtitle">Tap the heart icon on any property card to shortlist and compare homes side-by-side.</string>
+    <string name="empty_visits_title">No Site Visits Scheduled</string>
+    <string name="empty_visits_subtitle">Book a chauffeured or self-guided site inspection or live 4K video tour from any property listing.</string>
+</resources>
