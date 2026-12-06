@@ -4,7 +4,7 @@
   "description": "Real-Time Prisma PostgreSQL Backend for HMT Estate (Himmatnagar, Sabarkantha, Gujarat)",
   "main": "api/index.js",
   "engines": {
-    "node": "20.x"
+    "node": "26.x"
   },
   "scripts": {
     "start": "node api/index.js",

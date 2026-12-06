@@ -15,13 +15,13 @@ const { redactObject } = require('../src/lib/logger');
 const BACKEND_ROOT = path.resolve(__dirname, '..');
 const REPO_ROOT = path.resolve(__dirname, '../..');
 
-test('package.json removes destructive prisma db push --accept-data-loss and pins Node 20.x', () => {
+test('package.json removes destructive prisma db push --accept-data-loss and pins Node 26.x', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(BACKEND_ROOT, 'package.json'), 'utf8'));
   const allScripts = Object.values(pkg.scripts || {}).join(' ');
   assert.equal(allScripts.includes('--accept-data-loss'), false);
   assert.equal(allScripts.includes('db push'), false);
   assert.equal(pkg.scripts['vercel-build'], 'prisma generate');
-  assert.equal(pkg.engines?.node, '20.x');
+  assert.equal(pkg.engines?.node, '26.x');
 });
 
 test('versioned baseline Prisma migration exists with all 17 tables and zero DROP statements', () => {
