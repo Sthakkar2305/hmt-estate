@@ -66,7 +66,7 @@ object EnvConfig {
             .ifBlank { "383001" }
 
     val enforceHttpsOnly: Boolean
-        get() = runCatching { BuildConfig.ENFORCE_HTTPS_ONLY.toString().toBooleanStrictOrNull() ?: true }
+        get() = runCatching { BuildConfig.ENFORCE_HTTPS_ONLY.equals("true", ignoreCase = true) }
             .getOrDefault(true)
 
     fun maskSecretForDisplay(value: String): String {

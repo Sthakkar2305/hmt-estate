@@ -9,14 +9,20 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface VastumDao {
-    // Properties
-    @Query("SELECT * FROM properties ORDER BY isFeatured DESC, isUserListed DESC, createdAt DESC")
+    // Properties (Excludes soft-deleted records where deletedAt IS NOT NULL)
+    @Query("SELECT * FROM properties WHERE deletedAt IS NULL ORDER BY isFeatured DESC, isUserListed DESC, createdAt DESC")
     fun getAllProperties(): Flow<List<PropertyEntity>>
 
-    @Query("SELECT * FROM properties WHERE isSaved = 1 ORDER BY createdAt DESC")
+    @Query("SELECT * FROM properties")
+    suspend fun getAllPropertiesSnapshot(): List<PropertyEntity>
+
+    @Query("SELECT * FROM properties WHERE remoteId = :remoteId LIMIT 1")
+    suspend fun getPropertyByRemoteId(remoteId: String): PropertyEntity?
+
+    @Query("SELECT * FROM properties WHERE isSaved = 1 AND deletedAt IS NULL ORDER BY createdAt DESC")
     fun getSavedProperties(): Flow<List<PropertyEntity>>
 
-    @Query("SELECT COUNT(*) FROM properties")
+    @Query("SELECT COUNT(*) FROM properties WHERE deletedAt IS NULL")
     suspend fun getPropertyCount(): Int
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
@@ -36,6 +42,12 @@ interface VastumDao {
 
     @Query("UPDATE properties SET isFeatured = :featured WHERE id = :propertyId")
     suspend fun updatePropertyFeatured(propertyId: Int, featured: Boolean)
+
+    @Query("UPDATE properties SET deletedAt = :deletedAtEpochMs, moderationStatus = 'DEACTIVATED' WHERE id = :propertyId")
+    suspend fun softDeletePropertyById(propertyId: Int, deletedAtEpochMs: Long = System.currentTimeMillis())
+
+    @Query("UPDATE properties SET deletedAt = :deletedAtEpochMs, moderationStatus = 'DEACTIVATED' WHERE remoteId = :remoteId")
+    suspend fun softDeletePropertyByRemoteId(remoteId: String, deletedAtEpochMs: Long = System.currentTimeMillis())
 
     @Query("DELETE FROM properties WHERE id = :propertyId")
     suspend fun deletePropertyById(propertyId: Int)
@@ -94,6 +106,16 @@ interface VastumDao {
     @Query("UPDATE payments SET status = :status WHERE id = :paymentId")
     suspend fun updatePaymentStatus(paymentId: Int, status: String)
 
+    // Property Unlocks (₹89 Buyer Contact & Address Unlocks)
+    @Query("SELECT * FROM property_unlocks ORDER BY createdAt DESC")
+    fun getAllPropertyUnlocks(): Flow<List<PropertyUnlockEntity>>
+
+    @Query("SELECT COUNT(*) FROM property_unlocks WHERE propertyId = :propertyId AND buyerId = :buyerId AND status = 'UNLOCKED'")
+    suspend fun isPropertyUnlockedForBuyer(propertyId: Int, buyerId: Int): Int
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertPropertyUnlock(unlock: PropertyUnlockEntity): Long
+
     // Notifications
     @Query("SELECT * FROM notifications ORDER BY createdAt DESC")
     fun getAllNotifications(): Flow<List<AppNotificationEntity>>
@@ -110,6 +132,9 @@ interface VastumDao {
     // Platform Config
     @Query("SELECT * FROM platform_config WHERE id = 1")
     fun getPlatformConfig(): Flow<PlatformConfigEntity?>
+
+    @Query("SELECT * FROM platform_config WHERE id = 1 LIMIT 1")
+    suspend fun getPlatformConfigSnapshot(): PlatformConfigEntity?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun savePlatformConfig(config: PlatformConfigEntity)

@@ -11,10 +11,11 @@ import androidx.room.RoomDatabase
         SiteVisitEntity::class,
         UserAccountEntity::class,
         PaymentTransactionEntity::class,
+        PropertyUnlockEntity::class,
         AppNotificationEntity::class,
         PlatformConfigEntity::class
     ],
-    version = 3,
+    version = 6,
     exportSchema = false
 )
 abstract class VastumDatabase : RoomDatabase() {

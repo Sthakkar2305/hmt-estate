@@ -27,18 +27,27 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Apartment
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CurrencyRupee
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Map
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Phone
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.SquareFoot
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material3.AlertDialog
@@ -56,7 +65,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -76,28 +84,71 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
 import com.example.R
 import com.example.data.HimmatnagarRegions
 import com.example.data.PropertyCategories
 import com.example.data.PropertyEntity
 import com.example.data.SiteVisitEntity
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Locale
 
 val INDIAN_CITIES = HimmatnagarRegions.ALL_SELECTABLE_CITIES
+
+private fun upcomingVisitDateOptions(daysCount: Int = 5): List<String> {
+    val formatter = SimpleDateFormat("dd MMM yyyy (EEE)", Locale.getDefault())
+    val cal = Calendar.getInstance()
+    return (1..daysCount).map { offset ->
+        val next = cal.clone() as Calendar
+        next.add(Calendar.DAY_OF_YEAR, offset)
+        formatter.format(next.time)
+    }
+}
+
+@Composable
+private fun PropertyPhotoImage(
+    uriOrNull: String?,
+    fallbackResId: Int,
+    contentDescription: String,
+    modifier: Modifier = Modifier
+) {
+    if (!uriOrNull.isNullOrBlank()) {
+        AsyncImage(
+            model = uriOrNull,
+            contentDescription = contentDescription,
+            contentScale = ContentScale.Crop,
+            modifier = modifier
+        )
+    } else {
+        Image(
+            painter = painterResource(id = fallbackResId),
+            contentDescription = contentDescription,
+            contentScale = ContentScale.Crop,
+            modifier = modifier
+        )
+    }
+}
 
 @Composable
 fun CustomerHomeScreen(
     properties: List<PropertyEntity>,
+    totalLiveCount: Int = properties.size,
     filterState: PropertyFilterState,
     onUpdateFilter: ((PropertyFilterState) -> PropertyFilterState) -> Unit,
+    onResetFilters: () -> Unit = {},
     onSelectProperty: (PropertyEntity) -> Unit,
     onToggleFavorite: (PropertyEntity) -> Unit,
     onNavigateToExplore: () -> Unit
 ) {
     val featuredList = remember(properties) { properties.filter { it.isFeatured } }
     val isLiveCity = HimmatnagarRegions.isCityLive(filterState.selectedCity)
+    val activeFilters = filterState.activeFilterCount()
+    var showHomeFilters by remember { mutableStateOf(false) }
 
     LazyColumn(
         modifier = Modifier
@@ -216,16 +267,30 @@ fun CustomerHomeScreen(
                                 leadingIcon = {
                                     Icon(
                                         imageVector = Icons.Default.Search,
-                                        contentDescription = "Search"
+                                        contentDescription = "Search",
+                                        modifier = Modifier.size(20.dp)
                                     )
                                 },
+                                trailingIcon = if (filterState.searchQuery.isNotEmpty()) {
+                                    {
+                                        IconButton(onClick = { onUpdateFilter { it.copy(searchQuery = "") } }) {
+                                            Icon(
+                                                imageVector = Icons.Default.Close,
+                                                contentDescription = "Clear Search",
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                    }
+                                } else null,
                                 placeholder = {
                                     Text(
-                                        text = "Search Mahavirnagar, Sahakari Jin...",
+                                        text = "Search Mahavirnagar, Shop, 3 BHK...",
                                         maxLines = 1,
+                                        softWrap = false,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                 },
+                                shape = RoundedCornerShape(14.dp),
                                 singleLine = true,
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -381,44 +446,106 @@ fun CustomerHomeScreen(
                 }
             }
 
-            // 6. All Properties Header
+            // 6. All Properties Header + Filter Controls
             item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "Properties (${properties.size})",
-                        style = MaterialTheme.typography.titleLarge,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
-                    AssistChip(
-                        onClick = {
-                            onUpdateFilter {
-                                val nextIdx = (SortOption.entries.indexOf(it.sortOption) + 1) % SortOption.entries.size
-                                it.copy(sortOption = SortOption.entries[nextIdx])
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Live Properties (${properties.size})",
+                            style = MaterialTheme.typography.titleLarge,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        AssistChip(
+                            onClick = { showHomeFilters = true },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Default.FilterList,
+                                    contentDescription = "Filters",
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            },
+                            label = {
+                                Text(
+                                    text = if (activeFilters > 0) "Filters ($activeFilters)" else "Filters",
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            },
+                            modifier = Modifier.testTag("home_open_filters_chip")
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        AssistChip(
+                            onClick = {
+                                onUpdateFilter {
+                                    val nextIdx = (SortOption.entries.indexOf(it.sortOption) + 1) % SortOption.entries.size
+                                    it.copy(sortOption = SortOption.entries[nextIdx])
+                                }
+                            },
+                            label = {
+                                Text(
+                                    text = "Sort: ${filterState.sortOption.label}",
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
                             }
-                        },
-                        label = {
-                            Text(
-                                text = filterState.sortOption.label,
-                                maxLines = 1,
-                                softWrap = false
+                        )
+                        FilterChip(
+                            selected = filterState.verifiedOnly,
+                            onClick = { onUpdateFilter { it.copy(verifiedOnly = !it.verifiedOnly) } },
+                            label = { Text("Verified", maxLines = 1, softWrap = false) }
+                        )
+                        FilterChip(
+                            selected = filterState.featuredOnly,
+                            onClick = { onUpdateFilter { it.copy(featuredOnly = !it.featuredOnly) } },
+                            label = { Text("Featured", maxLines = 1, softWrap = false) }
+                        )
+                        if (activeFilters > 0) {
+                            AssistChip(
+                                onClick = onResetFilters,
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Default.Refresh,
+                                        contentDescription = "Reset Filters",
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                },
+                                label = { Text("Reset", maxLines = 1, softWrap = false) },
+                                modifier = Modifier.testTag("home_reset_filters_chip")
                             )
                         }
-                    )
+                    }
                 }
             }
 
             // 7. Property Cards
             if (properties.isEmpty()) {
                 item {
+                    val hasActiveFilters = activeFilters > 0 || filterState.searchQuery.isNotBlank()
                     EmptyMarketplaceState(
-                        title = "No Properties Found",
-                        subtitle = "Select 'All Areas' or reset filters."
+                        title = if (totalLiveCount == 0) "No Live Properties Yet" else "No Matching Properties",
+                        subtitle = if (totalLiveCount == 0) {
+                            "Properties listed by owners in Himmatnagar will appear here live in real time."
+                        } else {
+                            "Try clearing or adjusting your active filters to see all $totalLiveCount live listings."
+                        },
+                        actionLabel = if (hasActiveFilters) "Reset All Filters" else null,
+                        onAction = if (hasActiveFilters) onResetFilters else null
                     )
                 }
             } else {
@@ -431,6 +558,16 @@ fun CustomerHomeScreen(
                 }
             }
         }
+    }
+
+    if (showHomeFilters) {
+        BuyerFiltersDialog(
+            filterState = filterState,
+            matchingCount = properties.size,
+            onUpdateFilter = onUpdateFilter,
+            onResetFilters = onResetFilters,
+            onDismiss = { showHomeFilters = false }
+        )
     }
 }
 
@@ -549,10 +686,10 @@ fun FeaturedSpotlightCard(
     ) {
         Column {
             Box(modifier = Modifier.height(145.dp)) {
-                Image(
-                    painter = painterResource(id = property.drawableResId()),
+                PropertyPhotoImage(
+                    uriOrNull = property.photoUriList().firstOrNull(),
+                    fallbackResId = property.drawableResId(),
                     contentDescription = property.title,
-                    contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()
                 )
                 Badge(
@@ -644,10 +781,10 @@ fun PropertyMarketplaceCard(
     ) {
         Column {
             Box(modifier = Modifier.height(185.dp)) {
-                Image(
-                    painter = painterResource(id = property.drawableResId()),
+                PropertyPhotoImage(
+                    uriOrNull = property.photoUriList().firstOrNull(),
+                    fallbackResId = property.drawableResId(),
                     contentDescription = property.title,
-                    contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()
                 )
                 Box(
@@ -734,7 +871,7 @@ fun PropertyMarketplaceCard(
                         contentColor = Color.White
                     ) {
                         Text(
-                            text = "${property.galleryDrawables().size} Photos",
+                            text = "${property.totalPhotoCount()} Photos",
                             maxLines = 1,
                             softWrap = false,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
@@ -805,6 +942,7 @@ fun PropertyMarketplaceCard(
 @Composable
 fun CustomerExploreAndMapScreen(
     properties: List<PropertyEntity>,
+    totalLiveCount: Int = properties.size,
     filterState: PropertyFilterState,
     onUpdateFilter: ((PropertyFilterState) -> PropertyFilterState) -> Unit,
     onResetFilters: () -> Unit,
@@ -813,6 +951,7 @@ fun CustomerExploreAndMapScreen(
 ) {
     var showMapView by remember { mutableStateOf(false) }
     var showFilterModal by remember { mutableStateOf(false) }
+    val activeFilters = filterState.activeFilterCount()
 
     Column(
         modifier = Modifier
@@ -820,20 +959,41 @@ fun CustomerExploreAndMapScreen(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Row 1: Full-width Search Bar (never squished on narrow phones)
+        // Row 1: Full-width Search Bar with Clear Icon
         OutlinedTextField(
             value = filterState.searchQuery,
             onValueChange = { q -> onUpdateFilter { it.copy(searchQuery = q) } },
             placeholder = {
                 Text(
-                    text = "Search Himmatnagar area or title...",
+                    text = "Search area, title, type, BHK...",
                     maxLines = 1,
+                    softWrap = false,
                     overflow = TextOverflow.Ellipsis
                 )
             },
-            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+            leadingIcon = {
+                Icon(
+                    Icons.Default.Search,
+                    contentDescription = "Search",
+                    modifier = Modifier.size(20.dp)
+                )
+            },
+            trailingIcon = if (filterState.searchQuery.isNotEmpty()) {
+                {
+                    IconButton(onClick = { onUpdateFilter { it.copy(searchQuery = "") } }) {
+                        Icon(
+                            Icons.Default.Close,
+                            contentDescription = "Clear Search",
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            } else null,
+            shape = RoundedCornerShape(14.dp),
             singleLine = true,
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("explore_search_input")
         )
 
         // Row 2: Clean 50/50 Filters and Map Toggle Buttons (always single line)
@@ -844,7 +1004,8 @@ fun CustomerExploreAndMapScreen(
         ) {
             Button(
                 onClick = { showFilterModal = true },
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+                shape = RoundedCornerShape(14.dp),
                 modifier = Modifier
                     .weight(1f)
                     .defaultMinSize(minHeight = 48.dp)
@@ -852,11 +1013,17 @@ fun CustomerExploreAndMapScreen(
             ) {
                 Icon(Icons.Default.FilterList, contentDescription = "Filters", modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("Filters", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                Text(
+                    text = if (activeFilters > 0) "Filters ($activeFilters)" else "Filters",
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
             OutlinedButton(
                 onClick = { showMapView = !showMapView },
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+                shape = RoundedCornerShape(14.dp),
                 modifier = Modifier
                     .weight(1f)
                     .defaultMinSize(minHeight = 48.dp)
@@ -864,17 +1031,30 @@ fun CustomerExploreAndMapScreen(
             ) {
                 Icon(Icons.Default.Map, contentDescription = "Map View", modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(6.dp))
-                Text(if (showMapView) "Show List" else "Show Map", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                Text(
+                    text = if (showMapView) "Show List" else "Show Map",
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         }
 
-        // Row 3: Quick Sort & Filter Chips
+        // Row 3: Quick Mode, Sort & Flag Chips
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
+            listOf("ALL" to "All", "BUY" to "Buy", "RENT" to "Rent").forEach { (code, label) ->
+                FilterChip(
+                    selected = filterState.listingMode == code,
+                    onClick = { onUpdateFilter { it.copy(listingMode = code) } },
+                    label = { Text(label, maxLines = 1, softWrap = false) }
+                )
+            }
             SortOption.entries.forEach { sort ->
                 FilterChip(
                     selected = filterState.sortOption == sort,
@@ -892,6 +1072,21 @@ fun CustomerExploreAndMapScreen(
                 onClick = { onUpdateFilter { it.copy(featuredOnly = !it.featuredOnly) } },
                 label = { Text("Featured", maxLines = 1, softWrap = false) }
             )
+            FilterChip(
+                selected = filterState.vaastuOnly,
+                onClick = { onUpdateFilter { it.copy(vaastuOnly = !it.vaastuOnly) } },
+                label = { Text("Vaastu", maxLines = 1, softWrap = false) }
+            )
+            if (activeFilters > 0 || filterState.searchQuery.isNotBlank()) {
+                AssistChip(
+                    onClick = onResetFilters,
+                    leadingIcon = {
+                        Icon(Icons.Default.Refresh, contentDescription = "Reset", modifier = Modifier.size(16.dp))
+                    },
+                    label = { Text("Reset", maxLines = 1, softWrap = false) },
+                    modifier = Modifier.testTag("explore_reset_filters_chip")
+                )
+            }
         }
 
         if (!HimmatnagarRegions.isCityLive(filterState.selectedCity)) {
@@ -907,9 +1102,33 @@ fun CustomerExploreAndMapScreen(
                 }
             )
         } else if (showMapView) {
-            InteractiveGujaratPropertyMap(
-                properties = properties,
-                onSelectProperty = onSelectProperty
+            if (properties.isEmpty()) {
+                EmptyMarketplaceState(
+                    title = if (totalLiveCount == 0) "No Live Properties Yet" else "No Properties on Map",
+                    subtitle = if (totalLiveCount == 0) {
+                        "Owner-listed properties in Himmatnagar will appear on this map in real time."
+                    } else {
+                        "Reset or widen your filters to view live listings."
+                    },
+                    actionLabel = if (activeFilters > 0 || filterState.searchQuery.isNotBlank()) "Reset All Filters" else null,
+                    onAction = if (activeFilters > 0 || filterState.searchQuery.isNotBlank()) onResetFilters else null
+                )
+            } else {
+                InteractiveGujaratPropertyMap(
+                    properties = properties,
+                    onSelectProperty = onSelectProperty
+                )
+            }
+        } else if (properties.isEmpty()) {
+            EmptyMarketplaceState(
+                title = if (totalLiveCount == 0) "No Live Properties Yet" else "No Matching Properties",
+                subtitle = if (totalLiveCount == 0) {
+                    "Live properties posted by owners in Himmatnagar will show up here immediately."
+                } else {
+                    "No properties match the selected filters. Tap below to clear filters."
+                },
+                actionLabel = if (activeFilters > 0 || filterState.searchQuery.isNotBlank()) "Reset All Filters" else null,
+                onAction = if (activeFilters > 0 || filterState.searchQuery.isNotBlank()) onResetFilters else null
             )
         } else {
             LazyColumn(
@@ -928,107 +1147,306 @@ fun CustomerExploreAndMapScreen(
     }
 
     if (showFilterModal) {
-        AlertDialog(
-            onDismissRequest = { showFilterModal = false },
-            title = { Text("Filters", style = MaterialTheme.typography.headlineSmall) },
-            text = {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(410.dp)
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Text("Buy or Rent", style = MaterialTheme.typography.titleMedium)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf("ALL" to "All", "BUY" to "Buy", "RENT" to "Rent").forEach { (code, label) ->
-                            FilterChip(
-                                selected = filterState.listingMode == code,
-                                onClick = { onUpdateFilter { it.copy(listingMode = code) } },
-                                label = { Text(label, maxLines = 1, softWrap = false) }
-                            )
-                        }
-                    }
-
-                    Text("Area", style = MaterialTheme.typography.titleMedium)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        HimmatnagarRegions.HIMMATNAGAR_LOCALITIES.forEach { loc ->
-                            val label = if (loc == "All Himmatnagar Areas") "All Areas" else loc
-                            FilterChip(
-                                selected = filterState.selectedLocality == loc,
-                                onClick = { onUpdateFilter { it.copy(selectedLocality = loc) } },
-                                label = { Text(label, maxLines = 1, softWrap = false) }
-                            )
-                        }
-                    }
-
-                    Text("City", style = MaterialTheme.typography.titleMedium)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        INDIAN_CITIES.forEach { city ->
-                            FilterChip(
-                                selected = filterState.selectedCity == city,
-                                onClick = { onUpdateFilter { it.copy(selectedCity = city) } },
-                                label = {
-                                    Text(
-                                        text = if (HimmatnagarRegions.isCityLive(city)) "$city (Live)" else "$city (Soon)",
-                                        maxLines = 1,
-                                        softWrap = false
-                                    )
-                                }
-                            )
-                        }
-                    }
-
-                    Text(
-                        text = "Max Budget: ₹${filterState.maxPriceLakhs.toInt()} Lakhs",
-                        style = MaterialTheme.typography.titleMedium
-                    )
-                    Slider(
-                        value = filterState.maxPriceLakhs,
-                        onValueChange = { v -> onUpdateFilter { it.copy(maxPriceLakhs = v) } },
-                        valueRange = 5f..500f
-                    )
-
-                    Text("Bedrooms", style = MaterialTheme.typography.titleMedium)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf(null to "Any", 2 to "2 BHK", 3 to "3 BHK", 4 to "4+ BHK").forEach { (beds, label) ->
-                            FilterChip(
-                                selected = filterState.selectedBedrooms == beds,
-                                onClick = { onUpdateFilter { it.copy(selectedBedrooms = beds) } },
-                                label = { Text(label, maxLines = 1, softWrap = false) }
-                            )
-                        }
-                    }
-
-                    Text("Furnishing", style = MaterialTheme.typography.titleMedium)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf("Any", "Fully Furnished", "Semi-Furnished", "Unfurnished").forEach { furn ->
-                            FilterChip(
-                                selected = filterState.furnishingStatus == furn,
-                                onClick = { onUpdateFilter { it.copy(furnishingStatus = furn) } },
-                                label = { Text(furn, maxLines = 1, softWrap = false) }
-                            )
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                Button(onClick = { showFilterModal = false }) {
-                    Text("Apply (${properties.size})", maxLines = 1, softWrap = false)
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = {
-                        onResetFilters()
-                        showFilterModal = false
-                    }
-                ) {
-                    Text("Reset", maxLines = 1, softWrap = false)
-                }
-            }
+        BuyerFiltersDialog(
+            filterState = filterState,
+            matchingCount = properties.size,
+            onUpdateFilter = onUpdateFilter,
+            onResetFilters = onResetFilters,
+            onDismiss = { showFilterModal = false }
         )
     }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun BuyerFiltersDialog(
+    filterState: PropertyFilterState,
+    matchingCount: Int,
+    onUpdateFilter: ((PropertyFilterState) -> PropertyFilterState) -> Unit,
+    onResetFilters: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Filter Properties",
+                    style = MaterialTheme.typography.titleLarge,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                IconButton(onClick = onDismiss) {
+                    Icon(Icons.Default.Close, contentDescription = "Close Filters", modifier = Modifier.size(20.dp))
+                }
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(440.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                // 1. Listing Mode
+                Text("Buy or Rent", style = MaterialTheme.typography.titleSmall, maxLines = 1)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf("ALL" to "All", "BUY" to "Buy", "RENT" to "Rent").forEach { (code, label) ->
+                        FilterChip(
+                            selected = filterState.listingMode == code,
+                            onClick = { onUpdateFilter { it.copy(listingMode = code) } },
+                            label = { Text(label, maxLines = 1, softWrap = false) },
+                            modifier = Modifier.testTag("filter_mode_$code")
+                        )
+                    }
+                }
+
+                // 2. Property Category
+                Text("Property Type", style = MaterialTheme.typography.titleSmall, maxLines = 1)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    FilterChip(
+                        selected = filterState.selectedCategory == "All Categories",
+                        onClick = { onUpdateFilter { it.copy(selectedCategory = "All Categories") } },
+                        label = { Text("All Types", maxLines = 1, softWrap = false) }
+                    )
+                    PropertyCategories.ALL.forEach { cat ->
+                        FilterChip(
+                            selected = filterState.selectedCategory == cat,
+                            onClick = { onUpdateFilter { it.copy(selectedCategory = cat) } },
+                            label = { Text(cat, maxLines = 1, softWrap = false) }
+                        )
+                    }
+                }
+
+                // 3. Area in Himmatnagar
+                Text("Area", style = MaterialTheme.typography.titleSmall, maxLines = 1)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    HimmatnagarRegions.HIMMATNAGAR_LOCALITIES.forEach { loc ->
+                        val label = if (loc == "All Himmatnagar Areas") "All Areas" else loc
+                        FilterChip(
+                            selected = filterState.selectedLocality == loc,
+                            onClick = { onUpdateFilter { it.copy(selectedLocality = loc) } },
+                            label = { Text(label, maxLines = 1, softWrap = false) }
+                        )
+                    }
+                }
+
+                // 4. City
+                Text("City", style = MaterialTheme.typography.titleSmall, maxLines = 1)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    INDIAN_CITIES.forEach { city ->
+                        FilterChip(
+                            selected = filterState.selectedCity == city,
+                            onClick = { onUpdateFilter { it.copy(selectedCity = city) } },
+                            label = {
+                                Text(
+                                    text = if (HimmatnagarRegions.isCityLive(city)) "$city (Live)" else "$city (Soon)",
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                        )
+                    }
+                }
+
+                // 5. Exact Price Range in ₹ (works for both Rent & Sale)
+                Text("Price Range (₹)", style = MaterialTheme.typography.titleSmall, maxLines = 1)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedTextField(
+                        value = filterState.minBudgetInr?.toString().orEmpty(),
+                        onValueChange = { raw ->
+                            val parsed = raw.filter { it.isDigit() }.toLongOrNull()
+                            onUpdateFilter { it.copy(minBudgetInr = parsed) }
+                        },
+                        label = { Text("Min ₹", maxLines = 1, softWrap = false) },
+                        placeholder = { Text("0", maxLines = 1) },
+                        leadingIcon = { Icon(Icons.Default.CurrencyRupee, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("filter_min_price_input")
+                    )
+                    OutlinedTextField(
+                        value = filterState.maxBudgetInr?.toString().orEmpty(),
+                        onValueChange = { raw ->
+                            val parsed = raw.filter { it.isDigit() }.toLongOrNull()
+                            onUpdateFilter { it.copy(maxBudgetInr = parsed) }
+                        },
+                        label = { Text("Max ₹", maxLines = 1, softWrap = false) },
+                        placeholder = { Text("Any", maxLines = 1) },
+                        leadingIcon = { Icon(Icons.Default.CurrencyRupee, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("filter_max_price_input")
+                    )
+                }
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    val pricePresets = listOf(
+                        null to "Any",
+                        25_000L to "≤ ₹25,000",
+                        1_500_000L to "≤ ₹15,00,000",
+                        5_000_000L to "≤ ₹50,00,000",
+                        10_000_000L to "≤ ₹1,00,00,000"
+                    )
+                    pricePresets.forEach { (presetMax, label) ->
+                        FilterChip(
+                            selected = filterState.maxBudgetInr == presetMax,
+                            onClick = { onUpdateFilter { it.copy(maxBudgetInr = presetMax) } },
+                            label = { Text(label, maxLines = 1, softWrap = false) }
+                        )
+                    }
+                }
+
+                // 6. Min Area (sq.ft)
+                Text("Min Carpet Area (sq.ft)", style = MaterialTheme.typography.titleSmall, maxLines = 1)
+                OutlinedTextField(
+                    value = filterState.minAreaSqFt?.toString().orEmpty(),
+                    onValueChange = { raw ->
+                        val parsed = raw.filter { it.isDigit() }.toIntOrNull()
+                        onUpdateFilter { it.copy(minAreaSqFt = parsed) }
+                    },
+                    label = { Text("Min Area (sq.ft)", maxLines = 1, softWrap = false) },
+                    placeholder = { Text("Any", maxLines = 1) },
+                    leadingIcon = { Icon(Icons.Default.SquareFoot, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("filter_min_area_input")
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    listOf(null to "Any", 500 to "500+", 1000 to "1000+", 2000 to "2000+").forEach { (sqFt, label) ->
+                        FilterChip(
+                            selected = filterState.minAreaSqFt == sqFt,
+                            onClick = { onUpdateFilter { it.copy(minAreaSqFt = sqFt) } },
+                            label = { Text(label, maxLines = 1, softWrap = false) }
+                        )
+                    }
+                }
+
+                // 7. Bedrooms
+                Text("Bedrooms", style = MaterialTheme.typography.titleSmall, maxLines = 1)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    listOf(null to "Any", 1 to "1 BHK", 2 to "2 BHK", 3 to "3 BHK", 4 to "4+ BHK").forEach { (beds, label) ->
+                        FilterChip(
+                            selected = filterState.selectedBedrooms == beds,
+                            onClick = { onUpdateFilter { it.copy(selectedBedrooms = beds) } },
+                            label = { Text(label, maxLines = 1, softWrap = false) }
+                        )
+                    }
+                }
+
+                // 8. Bathrooms (including 0 for shops/commercial/plots)
+                Text("Bathrooms", style = MaterialTheme.typography.titleSmall, maxLines = 1)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    listOf(null to "Any", 0 to "0 (None)", 1 to "1", 2 to "2", 3 to "3+").forEach { (baths, label) ->
+                        FilterChip(
+                            selected = filterState.selectedBathrooms == baths,
+                            onClick = { onUpdateFilter { it.copy(selectedBathrooms = baths) } },
+                            label = { Text(label, maxLines = 1, softWrap = false) }
+                        )
+                    }
+                }
+
+                // 9. Furnishing
+                Text("Furnishing", style = MaterialTheme.typography.titleSmall, maxLines = 1)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    listOf("Any", "Fully Furnished", "Semi-Furnished", "Unfurnished").forEach { furn ->
+                        FilterChip(
+                            selected = filterState.furnishingStatus == furn,
+                            onClick = { onUpdateFilter { it.copy(furnishingStatus = furn) } },
+                            label = { Text(furn, maxLines = 1, softWrap = false) }
+                        )
+                    }
+                }
+
+                // 10. Quality & Status Flags
+                Text("Highlights", style = MaterialTheme.typography.titleSmall, maxLines = 1)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    FilterChip(
+                        selected = filterState.verifiedOnly,
+                        onClick = { onUpdateFilter { it.copy(verifiedOnly = !it.verifiedOnly) } },
+                        label = { Text("Verified Only", maxLines = 1, softWrap = false) }
+                    )
+                    FilterChip(
+                        selected = filterState.featuredOnly,
+                        onClick = { onUpdateFilter { it.copy(featuredOnly = !it.featuredOnly) } },
+                        label = { Text("Featured Only", maxLines = 1, softWrap = false) }
+                    )
+                    FilterChip(
+                        selected = filterState.vaastuOnly,
+                        onClick = { onUpdateFilter { it.copy(vaastuOnly = !it.vaastuOnly) } },
+                        label = { Text("Vaastu Only", maxLines = 1, softWrap = false) }
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = onDismiss,
+                modifier = Modifier.testTag("apply_filters_button")
+            ) {
+                Text("Show ($matchingCount)", maxLines = 1, softWrap = false)
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = {
+                    onResetFilters()
+                },
+                modifier = Modifier.testTag("reset_filters_dialog_button")
+            ) {
+                Text("Reset All", maxLines = 1, softWrap = false)
+            }
+        }
+    )
 }
 
 @Composable
@@ -1173,15 +1591,32 @@ fun InteractiveGujaratPropertyMap(
 fun PropertyDetailModalScreen(
     property: PropertyEntity,
     similarProperties: List<PropertyEntity>,
+    unlockedPropertyIds: Set<Int> = emptySet(),
+    buyerUnlockFeeInr: Int = 89,
+    testingBypassEnabled: Boolean = true,
+    onUnlockPropertyContact: (PropertyEntity, String, Boolean) -> Unit = { _, _, _ -> },
     onBack: () -> Unit,
     onToggleFavorite: (PropertyEntity) -> Unit,
     onBookVisit: (String, String, String, String) -> Unit,
     onSelectSimilar: (PropertyEntity) -> Unit
 ) {
-    val gallery = remember(property) { property.galleryDrawables() }
-    var activePhotoIndex by remember { mutableIntStateOf(0) }
+    val galleryItems = remember(property) {
+        val capturedUris = property.photoUriList()
+        if (capturedUris.isNotEmpty()) {
+            capturedUris.mapIndexed { idx, uri ->
+                Triple("Camera Photo ${idx + 1}", uri as String?, property.drawableResId())
+            }
+        } else {
+            property.galleryDrawables().map { (label, resId) ->
+                Triple(label, null as String?, resId)
+            }
+        }
+    }
+    var activePhotoIndex by remember(property.id) { mutableIntStateOf(0) }
     var showFullGalleryDialog by remember { mutableStateOf(false) }
     var showBookingDialog by remember { mutableStateOf(false) }
+    var showUnlockDialog by remember { mutableStateOf(false) }
+    val isUnlocked = unlockedPropertyIds.contains(property.id)
 
     Column(
         modifier = Modifier
@@ -1195,11 +1630,11 @@ fun PropertyDetailModalScreen(
                 .fillMaxWidth()
                 .height(260.dp)
         ) {
-            val currentPair = gallery.getOrElse(activePhotoIndex) { gallery.first() }
-            Image(
-                painter = painterResource(id = currentPair.second),
-                contentDescription = currentPair.first,
-                contentScale = ContentScale.Crop,
+            val currentItem = galleryItems.getOrElse(activePhotoIndex) { galleryItems.first() }
+            PropertyPhotoImage(
+                uriOrNull = currentItem.second,
+                fallbackResId = currentItem.third,
+                contentDescription = currentItem.first,
                 modifier = Modifier
                     .fillMaxSize()
                     .clickable { showFullGalleryDialog = true }
@@ -1255,8 +1690,8 @@ fun PropertyDetailModalScreen(
                     .padding(12.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                items(gallery.size) { idx ->
-                    val (angleName, _) = gallery[idx]
+                items(galleryItems.size) { idx ->
+                    val angleName = galleryItems[idx].first
                     Surface(
                         shape = RoundedCornerShape(50),
                         color = if (activePhotoIndex == idx) {
@@ -1414,7 +1849,11 @@ fun PropertyDetailModalScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        SpecColumn("Facing", property.facingDirection, Modifier.weight(1f))
+                        SpecColumn(
+                            "Bathrooms",
+                            if (property.bathrooms == 0) "0 (None)" else "${property.bathrooms}",
+                            Modifier.weight(1f)
+                        )
                         SpecColumn("Maintenance", "₹${property.maintenancePerMonth}/mo", Modifier.weight(1f))
                     }
                 }
@@ -1469,28 +1908,109 @@ fun PropertyDetailModalScreen(
                 }
             }
 
-            // Address
+            // Exact Address & Owner Contact Card (Free images; ₹89 Unlock for exact address + owner contact)
             Card(
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = if (isUnlocked) MaterialTheme.colorScheme.primaryContainer
+                    else MaterialTheme.colorScheme.surface
+                )
             ) {
                 Column(
                     modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            Icons.Default.LocationOn,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.secondary
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Address", style = MaterialTheme.typography.titleLarge)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                imageVector = if (isUnlocked) Icons.Default.LockOpen else Icons.Default.Lock,
+                                contentDescription = null,
+                                tint = if (isUnlocked) Color(0xFF1B5E20) else MaterialTheme.colorScheme.secondary
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "Address & Owner Details",
+                                style = MaterialTheme.typography.titleLarge,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Badge(
+                            containerColor = if (isUnlocked) Color(0xFF1B5E20) else MaterialTheme.colorScheme.secondary,
+                            contentColor = Color.White
+                        ) {
+                            Text(
+                                text = if (isUnlocked) "UNLOCKED" else "₹$buyerUnlockFeeInr",
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                            )
+                        }
                     }
-                    Text(
-                        text = "${property.fullAddress.ifBlank { property.locality }}, ${property.city} - ${property.pinCode}",
-                        style = MaterialTheme.typography.bodyLarge
-                    )
+
+                    if (isUnlocked) {
+                        Text(
+                            text = "${property.fullAddress.ifBlank { property.locality }}, ${property.city} - ${property.pinCode}",
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = FontWeight.Medium
+                        )
+                        HorizontalDivider()
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.Person, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Owner: ${property.ownerName}",
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.Phone, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "${property.ownerPhone} • ${property.ownerEmail}",
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    } else {
+                        Text(
+                            text = "Area: ${property.locality}, ${property.city} - ${property.pinCode}",
+                            style = MaterialTheme.typography.bodyLarge
+                        )
+                        Text(
+                            text = "Property images are free. Unlock exact street address & owner mobile for ₹$buyerUnlockFeeInr.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Button(
+                            onClick = { showUnlockDialog = true },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.primary
+                            ),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 52.dp)
+                                .testTag("unlock_owner_contact_button")
+                        ) {
+                            Icon(Icons.Default.LockOpen, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Unlock Address & Owner (₹$buyerUnlockFeeInr)",
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
                 }
             }
 
@@ -1507,6 +2027,19 @@ fun PropertyDetailModalScreen(
                 }
             }
         }
+    }
+
+    if (showUnlockDialog) {
+        UnlockOwnerContactDialog(
+            property = property,
+            feeInr = buyerUnlockFeeInr,
+            testingBypassEnabled = testingBypassEnabled,
+            onDismiss = { showUnlockDialog = false },
+            onConfirmUnlock = { buyerPhone, isTestBypass ->
+                showUnlockDialog = false
+                onUnlockPropertyContact(property, buyerPhone, isTestBypass)
+            }
+        )
     }
 
     if (showBookingDialog) {
@@ -1532,12 +2065,12 @@ fun PropertyDetailModalScreen(
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    gallery.forEachIndexed { idx, (angle, resId) ->
+                    galleryItems.forEachIndexed { idx, (angle, uriOrNull, resId) ->
                         Text("${idx + 1}. $angle", style = MaterialTheme.typography.titleMedium)
-                        Image(
-                            painter = painterResource(id = resId),
+                        PropertyPhotoImage(
+                            uriOrNull = uriOrNull,
+                            fallbackResId = resId,
                             contentDescription = angle,
-                            contentScale = ContentScale.Crop,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(160.dp)
@@ -1574,17 +2107,115 @@ private fun SpecColumn(label: String, value: String, modifier: Modifier = Modifi
 }
 
 @Composable
+fun UnlockOwnerContactDialog(
+    property: PropertyEntity,
+    feeInr: Int,
+    testingBypassEnabled: Boolean,
+    onDismiss: () -> Unit,
+    onConfirmUnlock: (buyerPhone: String, isTestBypass: Boolean) -> Unit
+) {
+    var buyerPhone by remember { mutableStateOf("") }
+    var phoneError by remember { mutableStateOf(false) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                text = "Unlock Address & Owner",
+                style = MaterialTheme.typography.titleLarge,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = property.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = "${property.locality}, ${property.city} • Unlock Fee: ₹$feeInr",
+                    style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                OutlinedTextField(
+                    value = buyerPhone,
+                    onValueChange = {
+                        buyerPhone = it
+                        phoneError = false
+                    },
+                    label = { Text("Your Mobile (+91)", maxLines = 1, softWrap = false) },
+                    placeholder = { Text("e.g. +91 98XXXXXXXX", maxLines = 1, softWrap = false) },
+                    leadingIcon = { Icon(Icons.Default.Phone, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                    isError = phoneError,
+                    supportingText = if (phoneError) {
+                        { Text("Enter a valid 10-digit mobile number", maxLines = 1) }
+                    } else null,
+                    shape = RoundedCornerShape(14.dp),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("unlock_buyer_phone_input")
+                )
+                if (testingBypassEnabled) {
+                    Button(
+                        onClick = {
+                            if (buyerPhone.filter { it.isDigit() }.length < 10) {
+                                phoneError = true
+                            } else {
+                                onConfirmUnlock(buyerPhone.trim(), true)
+                            }
+                        },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.secondary
+                        ),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("buyer_bypass_payment_btn")
+                    ) {
+                        Text("Bypass Payment (Testing Mode)", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    if (buyerPhone.filter { it.isDigit() }.length < 10) {
+                        phoneError = true
+                    } else {
+                        onConfirmUnlock(buyerPhone.trim(), false)
+                    }
+                },
+                modifier = Modifier.testTag("buyer_razorpay_confirm_btn")
+            ) {
+                Text("Pay ₹$feeInr", maxLines = 1, softWrap = false)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel", maxLines = 1, softWrap = false)
+            }
+        }
+    )
+}
+
+@Composable
 fun BookVisitDialog(
     property: PropertyEntity,
     onDismiss: () -> Unit,
     onConfirmBooking: (String, String, String, String) -> Unit
 ) {
-    val dateOptions = listOf(
-        "10/12/2026 (Thu)",
-        "12/12/2026 (Sat)",
-        "13/12/2026 (Sun)",
-        "15/12/2026 (Tue)"
-    )
+    val dateOptions = remember { upcomingVisitDateOptions(4) }
     val slotOptions = listOf(
         "10:00 AM - 11:30 AM",
         "12:00 PM - 01:30 PM",
@@ -1596,14 +2227,21 @@ fun BookVisitDialog(
         "Video Call Tour"
     )
 
-    var selectedDate by remember { mutableStateOf(dateOptions[1]) }
+    var selectedDate by remember { mutableStateOf(dateOptions.first()) }
     var selectedSlot by remember { mutableStateOf(slotOptions[0]) }
     var selectedMode by remember { mutableStateOf(modeOptions[0]) }
     var optionalMessage by remember { mutableStateOf("") }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Book a Visit", style = MaterialTheme.typography.headlineSmall) },
+        title = {
+            Text(
+                text = "Book a Visit",
+                style = MaterialTheme.typography.titleLarge,
+                maxLines = 1,
+                softWrap = false
+            )
+        },
         text = {
             Column(
                 modifier = Modifier
@@ -1615,10 +2253,10 @@ fun BookVisitDialog(
                     text = property.title,
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.primary,
-                    maxLines = 2,
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                Text("Select Date", style = MaterialTheme.typography.titleSmall)
+                Text("Select Date", style = MaterialTheme.typography.titleSmall, maxLines = 1)
                 dateOptions.forEach { d ->
                     FilterChip(
                         selected = selectedDate == d,
@@ -1627,7 +2265,7 @@ fun BookVisitDialog(
                     )
                 }
 
-                Text("Select Time", style = MaterialTheme.typography.titleSmall)
+                Text("Select Time", style = MaterialTheme.typography.titleSmall, maxLines = 1)
                 slotOptions.forEach { s ->
                     FilterChip(
                         selected = selectedSlot == s,
@@ -1636,8 +2274,11 @@ fun BookVisitDialog(
                     )
                 }
 
-                Text("Visit Mode", style = MaterialTheme.typography.titleSmall)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Visit Mode", style = MaterialTheme.typography.titleSmall, maxLines = 1)
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     modeOptions.forEach { mode ->
                         FilterChip(
                             selected = selectedMode == mode,
@@ -1650,7 +2291,9 @@ fun BookVisitDialog(
                 OutlinedTextField(
                     value = optionalMessage,
                     onValueChange = { optionalMessage = it },
-                    label = { Text("Note (Optional)") },
+                    label = { Text("Note (Optional)", maxLines = 1, softWrap = false) },
+                    placeholder = { Text("Any specific questions", maxLines = 1, softWrap = false) },
+                    shape = RoundedCornerShape(14.dp),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -1803,13 +2446,15 @@ fun CustomerBookingsScreen(
                             ) {
                                 OutlinedButton(
                                     onClick = {
+                                        val nextRescheduleDate = upcomingVisitDateOptions(5).last()
                                         onRescheduleVisit(
                                             visit,
-                                            "18/12/2026 (Fri)",
+                                            nextRescheduleDate,
                                             "04:00 PM - 05:30 PM"
                                         )
                                     },
                                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+                                    shape = RoundedCornerShape(14.dp),
                                     modifier = Modifier
                                         .weight(1f)
                                         .defaultMinSize(minHeight = 48.dp)
@@ -1819,6 +2464,7 @@ fun CustomerBookingsScreen(
                                 OutlinedButton(
                                     onClick = { onCancelVisit(visit) },
                                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+                                    shape = RoundedCornerShape(14.dp),
                                     modifier = Modifier
                                         .weight(1f)
                                         .defaultMinSize(minHeight = 48.dp),
@@ -1838,7 +2484,12 @@ fun CustomerBookingsScreen(
 }
 
 @Composable
-fun EmptyMarketplaceState(title: String, subtitle: String) {
+fun EmptyMarketplaceState(
+    title: String,
+    subtitle: String,
+    actionLabel: String? = null,
+    onAction: (() -> Unit)? = null
+) {
     Card(
         shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
@@ -1847,9 +2498,9 @@ fun EmptyMarketplaceState(title: String, subtitle: String) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(28.dp),
+                .padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Icon(
                 imageVector = Icons.Default.Apartment,
@@ -1860,7 +2511,9 @@ fun EmptyMarketplaceState(title: String, subtitle: String) {
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleLarge,
-                textAlign = TextAlign.Center
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
             Text(
                 text = subtitle,
@@ -1868,6 +2521,17 @@ fun EmptyMarketplaceState(title: String, subtitle: String) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center
             )
+            if (actionLabel != null && onAction != null) {
+                Button(
+                    onClick = onAction,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                ) {
+                    Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(actionLabel, maxLines = 1, softWrap = false)
+                }
+            }
         }
     }
 }

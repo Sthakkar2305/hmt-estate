@@ -1,39 +1,88 @@
-version: '3.9'
+# HMT Estate — Hardened Staging / Local Stack (PostgreSQL 16 + PgBouncer + Redis 7 + API)
+# All database and cache ports are bound strictly to 127.0.0.1 (never exposed to 0.0.0.0).
+# Copy backend/.env.example to backend/.env and supply strong passwords before starting.
 services:
   postgres:
     image: postgres:16-alpine
-    restart: always
+    restart: unless-stopped
     environment:
-      POSTGRES_USER: ${POSTGRES_USER:-vastum_admin}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_me_in_env}
-      POSTGRES_DB: ${POSTGRES_DB:-vastum_estate}
+      POSTGRES_USER: ${POSTGRES_ADMIN_USER:-hmt_stg_admin}
+      POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:?Set POSTGRES_ADMIN_PASSWORD in backend/.env}
+      POSTGRES_DB: ${POSTGRES_DB:-hmt_staging}
     volumes:
-      - pgdata:/var/lib/postgresql/data
+      - pgdata_staging:/var/lib/postgresql/data
+      - ./ops/postgres/init-staging-roles.sql:/docker-entrypoint-initdb.d/01-init-roles.sql:ro
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_ADMIN_USER:-hmt_stg_admin} -d ${POSTGRES_DB:-hmt_staging}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  pgbouncer:
+    image: edoburu/pgbouncer:v1.23.1-p0
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_USER: ${POSTGRES_APP_USER:-hmt_stg_app}
+      DB_PASSWORD: ${POSTGRES_APP_PASSWORD:?Set POSTGRES_APP_PASSWORD in backend/.env}
+      DB_NAME: ${POSTGRES_DB:-hmt_staging}
+      POOL_MODE: transaction
+      MAX_CLIENT_CONN: 500
+      DEFAULT_POOL_SIZE: 20
+      AUTH_TYPE: scram-sha-256
+    ports:
+      - "127.0.0.1:6432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -p 5432"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
 
   redis:
     image: redis:7-alpine
-    restart: always
+    restart: unless-stopped
+    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD:?Set REDIS_PASSWORD in backend/.env}", "--appendonly", "yes"]
+    volumes:
+      - redis_staging:/data
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD}", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
 
   api:
     build: .
-    restart: always
+    restart: unless-stopped
     depends_on:
-      - postgres
-      - redis
+      pgbouncer:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
     environment:
-      DATABASE_URL: postgresql://${POSTGRES_USER:-vastum_admin}:${POSTGRES_PASSWORD:-change_me_in_env}@postgres:5432/${POSTGRES_DB:-vastum_estate}
-      REDIS_URL: redis://redis:6379
-      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET}
-      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET}
-      RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID}
-      RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET}
-      RAZORPAY_WEBHOOK_SECRET: ${RAZORPAY_WEBHOOK_SECRET}
+      NODE_ENV: staging
+      APP_ENV: staging
+      PORT: 4000
+      DATABASE_URL: postgresql://${POSTGRES_APP_USER:-hmt_stg_app}:${POSTGRES_APP_PASSWORD}@pgbouncer:5432/${POSTGRES_DB:-hmt_staging}?pgbouncer=true&connection_limit=5
+      DIRECT_URL: postgresql://${POSTGRES_MIGRATOR_USER:-hmt_stg_migrator}:${POSTGRES_MIGRATOR_PASSWORD:?Set POSTGRES_MIGRATOR_PASSWORD in backend/.env}@postgres:5432/${POSTGRES_DB:-hmt_staging}
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?Set JWT_ACCESS_SECRET in backend/.env}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:?Set JWT_REFRESH_SECRET in backend/.env}
+      PHONE_AES256_KEY: ${PHONE_AES256_KEY:?Set PHONE_AES256_KEY in backend/.env}
+      RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID:-}
+      RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET:-}
+      RAZORPAY_WEBHOOK_SECRET: ${RAZORPAY_WEBHOOK_SECRET:-}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:3000}
     ports:
-      - "4000:4000"
+      - "127.0.0.1:4000:4000"
 
 volumes:
-  pgdata:
+  pgdata_staging:
+  redis_staging:

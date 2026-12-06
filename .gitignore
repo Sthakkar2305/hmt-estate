@@ -51,7 +51,6 @@ app/build/
 .externalNativeBuild/
 .cxx/
 *.apk
-*.aab
 *.ap_
 *.dex
 

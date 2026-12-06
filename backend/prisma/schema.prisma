@@ -18,20 +18,25 @@ model User {
   email            String          @unique
   phoneEncrypted   String          @map("phone_encrypted")
   passwordHash     String          @map("password_hash")
-  isEmailVerified  Boolean         @default(false) @map("is_email_verified")
-  accountStatus    String          @default("ACTIVE") @map("account_status")
-  deletedAt        DateTime?       @map("deleted_at")
-  createdAt        DateTime        @default(now()) @map("created_at")
-  updatedAt        DateTime        @updatedAt @map("updated_at")
+  isEmailVerified     Boolean         @default(false) @map("is_email_verified")
+  accountStatus       String          @default("ACTIVE") @map("account_status")
+  cityPreference      String          @default("Himmatnagar") @map("city_preference")
+  failedLoginAttempts Int             @default(0) @map("failed_login_attempts")
+  lockedUntil         DateTime?       @map("locked_until")
+  lastLoginAt         DateTime?       @map("last_login_at")
+  deletedAt           DateTime?       @map("deleted_at")
+  createdAt           DateTime        @default(now()) @map("created_at")
+  updatedAt           DateTime        @updatedAt @map("updated_at")
 
-  userRoles        UserRole[]
-  properties       Property[]      @relation("OwnerProperties")
-  bookings         Booking[]       @relation("CustomerBookings")
-  favorites        Favorite[]
-  notifications    Notification[]
-  payments         Payment[]
-  refreshTokens    RefreshToken[]
-  auditLogs        AuditLog[]
+  userRoles           UserRole[]
+  properties          Property[]      @relation("OwnerProperties")
+  bookings            Booking[]       @relation("CustomerBookings")
+  favorites           Favorite[]
+  notifications       Notification[]
+  payments            Payment[]
+  refreshTokens       RefreshToken[]
+  otpCodes            OtpCode[]
+  auditLogs           AuditLog[]
 
   @@index([email])
   @@map("users")
@@ -61,6 +66,9 @@ model UserRole {
 model Property {
   id                  String            @id @default(uuid())
   ownerId             String            @map("owner_id")
+  ownerName           String            @default("Rajeshbhai Patel") @map("owner_name")
+  ownerPhone          String            @default("+91 98250 88891") @map("owner_phone")
+  ownerEmail          String            @default("owner@hmtestate.in") @map("owner_email")
   title               String
   projectTitle        String            @map("project_title")
   propertyCategory    String            @map("property_category")
@@ -73,7 +81,9 @@ model Property {
   furnishingStatus    String            @map("furnishing_status")
   parkingAvailable    Boolean           @default(true) @map("parking_available")
   priceInLakhs        Float             @map("price_in_lakhs")
+  priceInr            BigInt?           @map("price_inr")
   securityDepositLakhs Float            @default(0) @map("security_deposit_lakhs")
+  securityDepositInr  BigInt?           @map("security_deposit_inr")
   maintenanceInr      Int               @default(0) @map("maintenance_inr")
   isNegotiable        Boolean           @default(true) @map("is_negotiable")
   state               String            @default("Gujarat")
@@ -106,6 +116,8 @@ model Property {
   payments            Payment[]
 
   @@index([city, locality, listingType, propertyCategory, moderationStatus])
+  @@index([ownerId, deletedAt])
+  @@index([moderationStatus, deletedAt, isFeatured, createdAt])
   @@index([updatedAt])
   @@map("properties")
 }
@@ -180,6 +192,7 @@ model Booking {
 
   @@unique([propertyId, customerId, visitDate, timeSlot])
   @@index([propertyId, status])
+  @@index([customerId, createdAt])
   @@index([updatedAt])
   @@map("bookings")
 }
@@ -225,7 +238,11 @@ model Payment {
   amountInr           Int                  @map("amount_inr")
   gstInr              Int                  @map("gst_inr")
   totalAmountInr      Int                  @map("total_amount_inr")
-  status              String               @default("CAPTURED")
+  status              String               @default("CREATED")
+  refundId            String?              @unique @map("refund_id")
+  refundAmountInr     Int?                 @map("refund_amount_inr")
+  refundReason        String?              @map("refund_reason")
+  refundedAt          DateTime?            @map("refunded_at")
   createdAt           DateTime             @default(now()) @map("created_at")
   updatedAt           DateTime             @updatedAt @map("updated_at")
 
@@ -235,6 +252,7 @@ model Payment {
   subscription        ListingSubscription?
 
   @@index([userId, status])
+  @@index([status, createdAt])
   @@map("payments")
 }
 
@@ -290,7 +308,24 @@ model RefreshToken {
   user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, isRevoked])
+  @@index([familyId])
   @@map("refresh_tokens")
+}
+
+model OtpCode {
+  id         String    @id @default(uuid())
+  userId     String    @map("user_id")
+  purpose    String    // VERIFY_EMAIL, PASSWORD_RESET
+  codeHash   String    @map("code_hash")
+  attempts   Int       @default(0)
+  expiresAt  DateTime  @map("expires_at")
+  consumedAt DateTime? @map("consumed_at")
+  createdAt  DateTime  @default(now()) @map("created_at")
+
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, purpose, consumedAt])
+  @@map("otp_codes")
 }
 
 model AuditLog {
@@ -316,4 +351,27 @@ model AdminSetting {
   updatedAt   DateTime @updatedAt @map("updated_at")
 
   @@map("admin_settings")
+}
+
+model PropertyUnlock {
+  id            String   @id @default(uuid())
+  propertyId    String?  @map("property_id")
+  buyerId       String?  @map("buyer_id")
+  paymentId     String?  @map("payment_id")
+  propertyTitle String   @map("property_title")
+  locality      String
+  ownerName     String   @map("owner_name")
+  ownerPhone    String   @map("owner_phone")
+  buyerName     String   @map("buyer_name")
+  buyerEmail    String   @map("buyer_email")
+  buyerPhone    String   @map("buyer_phone")
+  amountPaidInr Int      @default(89) @map("amount_paid_inr")
+  paymentMode   String   @default("RAZORPAY") @map("payment_mode")
+  transactionId String   @map("transaction_id")
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  @@unique([propertyId, buyerId])
+  @@index([buyerId, createdAt])
+  @@index([createdAt])
+  @@map("property_unlocks")
 }

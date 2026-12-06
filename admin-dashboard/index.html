@@ -3,86 +3,183 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Vastum Estate — Admin Moderation & Revenue Console</title>
-  <style>
-    :root {
-      --bg: #FAF7F2;
-      --card: #FFFFFF;
-      --emerald: #0F3D3E;
-      --terracotta: #C85A32;
-      --gold: #D4AF37;
-      --text: #1B2424;
-      --muted: #5C6B6B;
-      --border: #E5DEC9;
-    }
-    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
-    body { background: var(--bg); color: var(--text); padding: 24px; }
-    header { display: flex; justify-content: space-between; align-items: center; padding-bottom: 20px; border-bottom: 2px solid var(--border); margin-bottom: 24px; }
-    .brand h1 { color: var(--emerald); font-size: 1.6rem; }
-    .brand span { font-size: 0.875rem; color: var(--muted); }
-    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; margin-bottom: 28px; }
-    .kpi-card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 18px; }
-    .kpi-card .label { font-size: 0.8rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
-    .kpi-card .value { font-size: 1.75rem; font-weight: 700; color: var(--emerald); margin-top: 6px; }
-    .panel { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 20px; margin-bottom: 24px; }
-    .panel h2 { font-size: 1.15rem; color: var(--emerald); margin-bottom: 14px; }
-    table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
-    th, td { text-align: left; padding: 12px; border-bottom: 1px solid var(--border); }
-    th { color: var(--muted); font-weight: 600; }
-    .btn { padding: 6px 12px; border-radius: 8px; border: none; cursor: pointer; font-weight: 600; font-size: 0.8rem; }
-    .btn-approve { background: var(--emerald); color: #fff; }
-    .btn-reject { background: #FCE8E6; color: #C5221F; margin-left: 6px; }
-  </style>
+  <title>HMT Estate • Authenticated Admin Command Center</title>
+  <link rel="stylesheet" href="/admin-dashboard/admin.css" />
 </head>
 <body>
-  <header>
-    <div class="brand">
-      <h1>Vastum Estate • Admin Command Center</h1>
-      <span>Gujarat & Pan-India Property Marketplace • Razorpay Revenue & RERA Moderation</span>
-    </div>
-    <div><strong>Role:</strong> Platform SuperAdmin</div>
-  </header>
+  <!-- 1. AUTHENTICATED LOGIN GATE (Displayed until verified ADMIN session exists in JS memory) -->
+  <main id="login-view" class="auth-wrapper">
+    <section class="auth-card">
+      <div class="brand-badge">HMT ESTATE • HIMMATNAGAR</div>
+      <h1>Admin Command Center</h1>
+      <p class="subtitle">Sign in with your verified Administrator account to access live PostgreSQL moderation, Razorpay ledger, and security audit logs.</p>
+      <div id="login-error" class="alert-error hidden" role="alert"></div>
+      <form id="admin-login-form" autocomplete="off">
+        <label class="field-label" for="admin-api-base">Backend API Base URL</label>
+        <input id="admin-api-base" class="field-input" type="url" value="" placeholder="https://your-api-host" required />
 
-  <section class="kpi-grid">
-    <div class="kpi-card"><div class="label">Total Registered Users</div><div class="value">1,482</div></div>
-    <div class="kpi-card"><div class="label">Active Listings</div><div class="value">318</div></div>
-    <div class="kpi-card"><div class="label">Pending Moderation</div><div class="value">7</div></div>
-    <div class="kpi-card"><div class="label">Total Platform Revenue</div><div class="value">₹4,82,620</div></div>
-  </section>
+        <label class="field-label" for="admin-email">Admin Email</label>
+        <input id="admin-email" class="field-input" type="email" placeholder="admin@hmtestate.in" required />
 
-  <section class="panel">
-    <h2>Pending Property Approvals (Post-Razorpay Verification)</h2>
-    <table>
-      <thead>
-        <tr><th>Property Title</th><th>Category</th><th>City / Locality</th><th>Price</th><th>Photos</th><th>Payment ID</th><th>Actions</th></tr>
-      </thead>
-      <tbody>
-        <tr>
-          <td>4 BHK Sky Villa at Iskcon Ambli Road</td>
-          <td>Apartments and flats</td>
-          <td>Ahmedabad • Satellite</td>
-          <td>₹3.45 Cr</td>
-          <td>5 Verified Angles</td>
-          <td>pay_P9xVastum8821</td>
-          <td>
-            <button class="btn btn-approve">Approve & Publish</button>
-            <button class="btn btn-reject">Reject</button>
-          </td>
-        </tr>
-        <tr>
-          <td>Prime Commercial Showroom at CG Road</td>
-          <td>Showrooms</td>
-          <td>Ahmedabad • Navrangpura</td>
-          <td>₹1.85 L / mo</td>
-          <td>4 Verified Angles</td>
-          <td>pay_P9xVastum8849</td>
-          <td>
-            <button class="btn btn-approve">Approve & Publish</button>
-            <button class="btn btn-reject">Reject</button>
-          </td>
-        </tr>
-      </tbody>
-    </table>
-  </section>
+        <label class="field-label" for="admin-password">Password</label>
+        <input id="admin-password" class="field-input" type="password" placeholder="Enter your password" required />
+
+        <button id="login-submit-btn" class="btn btn-primary btn-block" type="submit">Sign In to Admin Console</button>
+      </form>
+    </section>
+  </main>
+
+  <!-- 2. LIVE AUTHENTICATED DASHBOARD VIEW (Hidden until ADMIN JWT is verified) -->
+  <div id="dashboard-view" class="dashboard-shell hidden">
+    <header class="topbar">
+      <div class="brand">
+        <h1>HMT Estate • Admin Command Center</h1>
+        <span id="header-subtitle">Himmatnagar, Sabarkantha • Live PostgreSQL &amp; Razorpay Console</span>
+      </div>
+      <div class="topbar-actions">
+        <span id="admin-identity-badge" class="identity-pill"></span>
+        <button id="refresh-all-btn" class="btn btn-outline" type="button">Refresh Live Data</button>
+        <button id="logout-btn" class="btn btn-danger" type="button">Sign Out</button>
+      </div>
+    </header>
+
+    <div id="action-banner" class="alert-info hidden" role="status"></div>
+
+    <!-- Live KPI Cards (Populated strictly from GET /api/v1/admin/overview) -->
+    <section class="kpi-grid" aria-label="Live Platform Metrics">
+      <div class="kpi-card">
+        <div class="label">Registered Users (Active / Suspended)</div>
+        <div id="kpi-users" class="value">—</div>
+      </div>
+      <div class="kpi-card">
+        <div class="label">Active Listings in Himmatnagar</div>
+        <div id="kpi-active-props" class="value">—</div>
+      </div>
+      <div class="kpi-card">
+        <div class="label">Pending Moderation Queue</div>
+        <div id="kpi-pending-props" class="value">—</div>
+      </div>
+      <div class="kpi-card">
+        <div class="label">Gross Captured Revenue (INR)</div>
+        <div id="kpi-revenue" class="value">—</div>
+      </div>
+      <div class="kpi-card">
+        <div class="label">GST Collected / Refunded</div>
+        <div id="kpi-gst-refunds" class="value">—</div>
+      </div>
+    </section>
+
+    <!-- Navigation Tabs -->
+    <nav class="tab-bar" aria-label="Admin Console Sections">
+      <button class="tab-btn active" data-tab="tab-properties" type="button">Property Moderation</button>
+      <button class="tab-btn" data-tab="tab-users" type="button">User &amp; Seller Accounts</button>
+      <button class="tab-btn" data-tab="tab-payments" type="button">Razorpay Ledger &amp; Refunds</button>
+      <button class="tab-btn" data-tab="tab-audit" type="button">Security Audit Logs</button>
+    </nav>
+
+    <!-- Tab 1: Live Property Moderation -->
+    <section id="tab-properties" class="panel tab-panel">
+      <div class="panel-header">
+        <h2>Live Property Moderation Queue</h2>
+        <select id="filter-prop-status" class="field-select">
+          <option value="ALL">All Statuses</option>
+          <option value="PENDING_APPROVAL">Pending Approval</option>
+          <option value="ACTIVE">Active</option>
+          <option value="REJECTED">Rejected</option>
+          <option value="DEACTIVATED">Deactivated</option>
+        </select>
+      </div>
+      <div class="table-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>Title &amp; Locality</th>
+              <th>Category &amp; Mode</th>
+              <th>Price (INR)</th>
+              <th>Owner</th>
+              <th>Photos</th>
+              <th>Status</th>
+              <th>Moderation Actions</th>
+            </tr>
+          </thead>
+          <tbody id="properties-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Tab 2: Live User Directory & Suspension Controls -->
+    <section id="tab-users" class="panel tab-panel hidden">
+      <div class="panel-header">
+        <h2>Live User &amp; Owner Accounts</h2>
+        <select id="filter-user-status" class="field-select">
+          <option value="ALL">All Account Statuses</option>
+          <option value="ACTIVE">Active</option>
+          <option value="SUSPENDED">Suspended</option>
+        </select>
+      </div>
+      <div class="table-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>Full Name</th>
+              <th>Email</th>
+              <th>Phone (Masked)</th>
+              <th>Roles</th>
+              <th>Status</th>
+              <th>Account Actions</th>
+            </tr>
+          </thead>
+          <tbody id="users-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Tab 3: Live Razorpay Payments, GST Invoices & Refunds -->
+    <section id="tab-payments" class="panel tab-panel hidden">
+      <div class="panel-header">
+        <h2>Live Razorpay Orders, GST Invoices &amp; Refunds</h2>
+      </div>
+      <div class="table-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>Order / Payment ID</th>
+              <th>User &amp; Property</th>
+              <th>Plan</th>
+              <th>Total (Base + GST)</th>
+              <th>Invoice #</th>
+              <th>Status</th>
+              <th>Refund Action</th>
+            </tr>
+          </thead>
+          <tbody id="payments-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Tab 4: Immutable Audit Trail -->
+    <section id="tab-audit" class="panel tab-panel hidden">
+      <div class="panel-header">
+        <h2>Immutable Security &amp; Moderation Audit Trail</h2>
+      </div>
+      <div class="table-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>Timestamp</th>
+              <th>Action</th>
+              <th>Entity</th>
+              <th>Actor ID</th>
+              <th>IP Address</th>
+              <th>Metadata</th>
+            </tr>
+          </thead>
+          <tbody id="audit-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <script src="/admin-dashboard/admin.js" defer></script>
 </body>
 </html>

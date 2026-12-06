@@ -1,10 +1,14 @@
 package com.example
 
+import android.Manifest
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,6 +17,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.widthIn
@@ -37,6 +42,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -52,7 +58,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.data.UserRole
+import com.example.notifications.EngagementNotificationManager
 import com.example.ui.AdminOverviewAndModerationScreen
+import com.example.ui.AdminPinLockScreen
 import com.example.ui.AdminPlatformConfigScreen
 import com.example.ui.AdminUsersAndRevenueScreen
 import com.example.ui.AuthFlowScreen
@@ -105,10 +113,13 @@ fun VastumEstateMarketplaceApp(
     viewModel: VastumViewModel,
     isDarkTheme: Boolean = false
 ) {
+    val context = LocalContext.current
     val authStage by viewModel.authStage.collectAsStateWithLifecycle()
     val activeRole by viewModel.activeRole.collectAsStateWithLifecycle()
+    val loginSelectedRole by viewModel.loginSelectedRole.collectAsStateWithLifecycle()
     val currentUserName by viewModel.currentUserName.collectAsStateWithLifecycle()
     val currentUserEmail by viewModel.currentUserEmail.collectAsStateWithLifecycle()
+    val cuteNotificationsEnabled by viewModel.cuteNotificationsEnabled.collectAsStateWithLifecycle()
     val filterState by viewModel.filterState.collectAsStateWithLifecycle()
     val selectedPropertyId by viewModel.selectedPropertyId.collectAsStateWithLifecycle()
     val wizardDraft by viewModel.wizardDraft.collectAsStateWithLifecycle()
@@ -121,21 +132,73 @@ fun VastumEstateMarketplaceApp(
     val allSiteVisits by viewModel.allSiteVisits.collectAsStateWithLifecycle()
     val allUsers by viewModel.allUsers.collectAsStateWithLifecycle()
     val allPayments by viewModel.allPayments.collectAsStateWithLifecycle()
+    val allPropertyUnlocks by viewModel.allPropertyUnlocks.collectAsStateWithLifecycle()
+    val unlockedPropertyIds by viewModel.unlockedPropertyIds.collectAsStateWithLifecycle()
+    val isAdminUnlocked by viewModel.isAdminUnlocked.collectAsStateWithLifecycle()
+    val adminSecurityState by viewModel.adminSecurityState.collectAsStateWithLifecycle()
     val allNotifications by viewModel.allNotifications.collectAsStateWithLifecycle()
     val platformConfig by viewModel.platformConfig.collectAsStateWithLifecycle()
     val cloudSyncState by viewModel.cloudSyncState.collectAsStateWithLifecycle()
 
     var selectedTabIndex by remember(activeRole) { mutableIntStateOf(0) }
     var showNotificationsModal by remember { mutableStateOf(false) }
+    var promptedNotifOnce by remember { mutableStateOf(false) }
+    var pendingNotifAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        val action = pendingNotifAction
+        pendingNotifAction = null
+        if (granted) {
+            action?.invoke()
+        } else {
+            // Still deliver in-app alert if user explicitly triggered a ping
+            action?.invoke()
+            viewModel.showMessage("Enable notification permission in Settings for phone status-bar alerts.")
+        }
+    }
+
+    fun requestNotifPermissionThen(action: () -> Unit) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            !EngagementNotificationManager.hasNotificationPermission(context)
+        ) {
+            pendingNotifAction = action
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            action()
+        }
+    }
+
+    // Ask politely for Android 13+ notification permission once when user enters their portal
+    LaunchedEffect(authStage, cuteNotificationsEnabled) {
+        if (authStage == AuthStage.AUTHENTICATED &&
+            cuteNotificationsEnabled &&
+            !promptedNotifOnce &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            !EngagementNotificationManager.hasNotificationPermission(context)
+        ) {
+            promptedNotifOnce = true
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
 
     val selectedProperty = remember(allProperties, selectedPropertyId) {
         allProperties.firstOrNull { it.id == selectedPropertyId }
     }
 
-    BackHandler(enabled = selectedProperty != null || selectedTabIndex != 0 || authStage != AuthStage.AUTHENTICATED) {
+    val canNavigateBackAuth = authStage == AuthStage.REGISTER ||
+        authStage == AuthStage.FORGOT_PASSWORD ||
+        authStage == AuthStage.EMAIL_VERIFICATION
+
+    BackHandler(
+        enabled = selectedProperty != null ||
+            (authStage == AuthStage.AUTHENTICATED && selectedTabIndex != 0) ||
+            canNavigateBackAuth
+    ) {
         when {
             selectedProperty != null -> viewModel.selectProperty(null)
-            authStage != AuthStage.AUTHENTICATED -> viewModel.setAuthStage(AuthStage.AUTHENTICATED)
+            canNavigateBackAuth -> viewModel.setAuthStage(AuthStage.LOGIN)
             selectedTabIndex != 0 -> selectedTabIndex = 0
         }
     }
@@ -166,30 +229,31 @@ fun VastumEstateMarketplaceApp(
         }
     }
 
+    val isAuthenticated = authStage == AuthStage.AUTHENTICATED
+
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.background,
-        contentWindowInsets = WindowInsets.safeDrawing,
+        contentWindowInsets = if (isAuthenticated) WindowInsets.safeDrawing else WindowInsets.navigationBars,
         topBar = {
-            RoleSwitcherTopBar(
-                activeRole = activeRole,
-                unreadCount = allNotifications.count { !it.isRead },
-                isDarkTheme = isDarkTheme,
-                onToggleTheme = { viewModel.toggleDarkMode(!isDarkTheme) },
-                onSelectRole = { role ->
-                    viewModel.selectProperty(null)
-                    viewModel.setAuthStage(AuthStage.AUTHENTICATED)
-                    viewModel.switchRole(role)
-                },
-                onOpenNotifications = { showNotificationsModal = true },
-                onOpenAuthPortal = {
-                    viewModel.selectProperty(null)
-                    viewModel.setAuthStage(AuthStage.ONBOARDING)
-                }
-            )
+            if (isAuthenticated) {
+                RoleSwitcherTopBar(
+                    activeRole = activeRole,
+                    unreadCount = allNotifications.count { !it.isRead },
+                    isDarkTheme = isDarkTheme,
+                    onToggleTheme = { viewModel.toggleDarkMode(!isDarkTheme) },
+                    onOpenNotifications = { showNotificationsModal = true },
+                    onSecretAdminTrigger = {
+                        viewModel.openSecretAdminGate()
+                    }
+                )
+            }
         },
         bottomBar = {
-            if (authStage == AuthStage.AUTHENTICATED && selectedProperty == null) {
+            val showBottomBar = isAuthenticated &&
+                selectedProperty == null &&
+                (activeRole != UserRole.ADMIN || isAdminUnlocked)
+            if (showBottomBar) {
                 NavigationBar(
                     containerColor = MaterialTheme.colorScheme.surface,
                     contentColor = MaterialTheme.colorScheme.onSurface
@@ -254,19 +318,23 @@ fun VastumEstateMarketplaceApp(
                     .fillMaxWidth()
                     .widthIn(max = 680.dp)
             ) {
-                if (authStage != AuthStage.AUTHENTICATED) {
+                if (!isAuthenticated) {
                     AuthFlowScreen(
                         authStage = authStage,
+                        selectedPortalRole = loginSelectedRole,
+                        isDarkTheme = isDarkTheme,
+                        onToggleTheme = { viewModel.toggleDarkMode(!isDarkTheme) },
+                        onSelectPortalRole = { viewModel.setLoginSelectedRole(it) },
                         onStageChange = { viewModel.setAuthStage(it) },
-                        onLogin = { email, pass -> viewModel.loginWithCredentials(email, pass) },
+                        onLogin = { email, pass, role ->
+                            viewModel.loginWithCredentials(email, pass, role)
+                        },
                         onRegister = { name, email, phone, pass, role, city ->
                             viewModel.registerAccount(name, email, phone, pass, role, city)
                         },
                         onVerifyEmail = { viewModel.completeEmailVerification() },
-                        onDemoQuickAccess = { role ->
-                            viewModel.switchRole(role)
-                            viewModel.setAuthStage(AuthStage.AUTHENTICATED)
-                        }
+                        onContinueAsGuestBuyer = { viewModel.continueAsGuestBuyer() },
+                        onSecretAdminTrigger = { viewModel.openSecretAdminGate() }
                     )
                 } else if (selectedProperty != null) {
                     val similar = remember(allProperties, selectedProperty) {
@@ -279,6 +347,12 @@ fun VastumEstateMarketplaceApp(
                     PropertyDetailModalScreen(
                         property = selectedProperty,
                         similarProperties = similar,
+                        unlockedPropertyIds = unlockedPropertyIds,
+                        buyerUnlockFeeInr = platformConfig.buyerUnlockFeeInr,
+                        testingBypassEnabled = platformConfig.testingBypassEnabled,
+                        onUnlockPropertyContact = { prop, buyerPhone, isTestBypass ->
+                            viewModel.purchasePropertyUnlock(prop, buyerPhone, isTestBypass)
+                        },
                         onBack = { viewModel.selectProperty(null) },
                         onToggleFavorite = { viewModel.toggleFavorite(it) },
                         onBookVisit = { date, slot, mode, notes ->
@@ -299,14 +373,17 @@ fun VastumEstateMarketplaceApp(
                             when (selectedTabIndex) {
                                 0 -> CustomerHomeScreen(
                                     properties = filteredCustomerProperties,
+                                    totalLiveCount = allProperties.count { it.moderationStatus.equals("ACTIVE", ignoreCase = true) },
                                     filterState = filterState,
                                     onUpdateFilter = { viewModel.updateFilter(it) },
+                                    onResetFilters = { viewModel.resetFilters() },
                                     onSelectProperty = { viewModel.selectProperty(it.id) },
                                     onToggleFavorite = { viewModel.toggleFavorite(it) },
                                     onNavigateToExplore = { selectedTabIndex = 1 }
                                 )
                                 1 -> CustomerExploreAndMapScreen(
                                     properties = filteredCustomerProperties,
+                                    totalLiveCount = allProperties.count { it.moderationStatus.equals("ACTIVE", ignoreCase = true) },
                                     filterState = filterState,
                                     onUpdateFilter = { viewModel.updateFilter(it) },
                                     onResetFilters = { viewModel.resetFilters() },
@@ -331,9 +408,21 @@ fun VastumEstateMarketplaceApp(
                                     activeRole = activeRole,
                                     securityStatus = viewModel.securityStatus,
                                     isDarkModeOverride = isDarkModeOverride,
-                                    onSwitchRole = { viewModel.switchRole(it) },
+                                    cuteNotificationsEnabled = cuteNotificationsEnabled,
+                                    onToggleCuteNotifications = { enabled ->
+                                        if (enabled) {
+                                            requestNotifPermissionThen { viewModel.toggleCuteNotifications(true) }
+                                        } else {
+                                            viewModel.toggleCuteNotifications(false)
+                                        }
+                                    },
+                                    onSendCuteAlertPreview = {
+                                        requestNotifPermissionThen { viewModel.sendCuteEngagementNotificationNow() }
+                                    },
+                                    onSwitchPortalViaLogin = { targetRole ->
+                                        viewModel.switchPortalViaLogin(targetRole)
+                                    },
                                     onToggleDarkMode = { viewModel.toggleDarkMode(it) },
-                                    onOpenAuthStage = { viewModel.setAuthStage(it) },
                                     onLogout = { viewModel.logoutSession() },
                                     onShowMessage = { viewModel.showMessage(it) }
                                 )
@@ -377,8 +466,9 @@ fun VastumEstateMarketplaceApp(
                                     draft = wizardDraft,
                                     platformConfig = platformConfig,
                                     onUpdateDraft = { viewModel.updateWizard(it) },
-                                    onCompleteRazorpayPublish = {
+                                    onCompleteRazorpayPublish = { isTestBypass ->
                                         viewModel.completeRazorpayAndPublishWizard(
+                                            isTestBypass = isTestBypass,
                                             onSuccess = { selectedTabIndex = 1 }
                                         )
                                     },
@@ -410,9 +500,21 @@ fun VastumEstateMarketplaceApp(
                                     activeRole = activeRole,
                                     securityStatus = viewModel.securityStatus,
                                     isDarkModeOverride = isDarkModeOverride,
-                                    onSwitchRole = { viewModel.switchRole(it) },
+                                    cuteNotificationsEnabled = cuteNotificationsEnabled,
+                                    onToggleCuteNotifications = { enabled ->
+                                        if (enabled) {
+                                            requestNotifPermissionThen { viewModel.toggleCuteNotifications(true) }
+                                        } else {
+                                            viewModel.toggleCuteNotifications(false)
+                                        }
+                                    },
+                                    onSendCuteAlertPreview = {
+                                        requestNotifPermissionThen { viewModel.sendCuteEngagementNotificationNow() }
+                                    },
+                                    onSwitchPortalViaLogin = { targetRole ->
+                                        viewModel.switchPortalViaLogin(targetRole)
+                                    },
                                     onToggleDarkMode = { viewModel.toggleDarkMode(it) },
-                                    onOpenAuthStage = { viewModel.setAuthStage(it) },
                                     onLogout = { viewModel.logoutSession() },
                                     onShowMessage = { viewModel.showMessage(it) }
                                 )
@@ -420,48 +522,78 @@ fun VastumEstateMarketplaceApp(
                         }
 
                         UserRole.ADMIN -> {
-                            when (selectedTabIndex) {
-                                0 -> AdminOverviewAndModerationScreen(
-                                    users = allUsers,
-                                    properties = allProperties,
-                                    visits = allSiteVisits,
-                                    payments = allPayments,
-                                    onApproveProperty = { viewModel.adminApproveProperty(it) },
-                                    onRejectProperty = { prop, reason ->
-                                        viewModel.adminRejectProperty(prop, reason)
-                                    },
-                                    onToggleFeatured = { viewModel.adminToggleFeatured(it) },
-                                    onRemoveProperty = { viewModel.deleteOwnerProperty(it) }
+                            if (!isAdminUnlocked) {
+                                AdminPinLockScreen(
+                                    securityState = adminSecurityState,
+                                    onUnlock = { pin -> viewModel.unlockAdminPanel(pin) },
+                                    onRefreshState = { viewModel.refreshAdminSecurityState() },
+                                    onBackToBuyer = { viewModel.lockAdminPanel() }
                                 )
-                                1 -> AdminUsersAndRevenueScreen(
-                                    users = allUsers,
-                                    payments = allPayments,
-                                    onToggleUserSuspend = { viewModel.adminToggleUserSuspension(it) },
-                                    onRefundPayment = { viewModel.adminRefundPayment(it) },
-                                    onExportReport = {
-                                        viewModel.showMessage("Exported GST Revenue Report CSV.")
-                                    }
-                                )
-                                2 -> AdminPlatformConfigScreen(
-                                    config = platformConfig,
-                                    cloudSyncState = cloudSyncState,
-                                    onSyncNow = { viewModel.triggerInstantCloudSync() },
-                                    onSaveConfig = { std, feat, renew, days, promo, vercelUrl, rzpKey ->
-                                        viewModel.adminUpdateConfig(std, feat, renew, days, promo, vercelUrl, rzpKey)
-                                    }
-                                )
-                                else -> ProfileAndSecurityScreen(
-                                    userName = currentUserName,
-                                    userEmail = currentUserEmail,
-                                    activeRole = activeRole,
-                                    securityStatus = viewModel.securityStatus,
-                                    isDarkModeOverride = isDarkModeOverride,
-                                    onSwitchRole = { viewModel.switchRole(it) },
-                                    onToggleDarkMode = { viewModel.toggleDarkMode(it) },
-                                    onOpenAuthStage = { viewModel.setAuthStage(it) },
-                                    onLogout = { viewModel.logoutSession() },
-                                    onShowMessage = { viewModel.showMessage(it) }
-                                )
+                            } else {
+                                when (selectedTabIndex) {
+                                    0 -> AdminOverviewAndModerationScreen(
+                                        users = allUsers,
+                                        properties = allProperties,
+                                        visits = allSiteVisits,
+                                        payments = allPayments,
+                                        unlocks = allPropertyUnlocks,
+                                        cloudSyncState = cloudSyncState,
+                                        onSyncNow = { viewModel.triggerInstantCloudSync() },
+                                        onLockAdmin = { viewModel.lockAdminPanel() },
+                                        onApproveProperty = { viewModel.adminApproveProperty(it) },
+                                        onRejectProperty = { prop, reason ->
+                                            viewModel.adminRejectProperty(prop, reason)
+                                        },
+                                        onToggleFeatured = { viewModel.adminToggleFeatured(it) },
+                                        onRemoveProperty = { viewModel.deleteOwnerProperty(it) }
+                                    )
+                                    1 -> AdminUsersAndRevenueScreen(
+                                        users = allUsers,
+                                        payments = allPayments,
+                                        unlocks = allPropertyUnlocks,
+                                        visits = allSiteVisits,
+                                        properties = allProperties,
+                                        onToggleUserSuspend = { viewModel.adminToggleUserSuspension(it) },
+                                        onRefundPayment = { viewModel.adminRefundPayment(it) },
+                                        onExportReport = {
+                                            viewModel.showMessage("Exported GST Revenue & Tracking Report CSV.")
+                                        }
+                                    )
+                                    2 -> AdminPlatformConfigScreen(
+                                        config = platformConfig,
+                                        cloudSyncState = cloudSyncState,
+                                        onSyncNow = { viewModel.triggerInstantCloudSync() },
+                                        onSaveConfig = { ownerFee, buyerFee, days, bypassEnabled, vercelUrl, rzpKey ->
+                                            viewModel.adminUpdateConfig(ownerFee, buyerFee, days, bypassEnabled, vercelUrl, rzpKey)
+                                        },
+                                        onUpdateAdminPin = { viewModel.updateAdminPin(it) },
+                                        onLockAdmin = { viewModel.lockAdminPanel() }
+                                    )
+                                    else -> ProfileAndSecurityScreen(
+                                        userName = currentUserName,
+                                        userEmail = currentUserEmail,
+                                        activeRole = activeRole,
+                                        securityStatus = viewModel.securityStatus,
+                                        isDarkModeOverride = isDarkModeOverride,
+                                        cuteNotificationsEnabled = cuteNotificationsEnabled,
+                                        onToggleCuteNotifications = { enabled ->
+                                            if (enabled) {
+                                                requestNotifPermissionThen { viewModel.toggleCuteNotifications(true) }
+                                            } else {
+                                                viewModel.toggleCuteNotifications(false)
+                                            }
+                                        },
+                                        onSendCuteAlertPreview = {
+                                            requestNotifPermissionThen { viewModel.sendCuteEngagementNotificationNow() }
+                                        },
+                                        onSwitchPortalViaLogin = { targetRole ->
+                                            viewModel.switchPortalViaLogin(targetRole)
+                                        },
+                                        onToggleDarkMode = { viewModel.toggleDarkMode(it) },
+                                        onLogout = { viewModel.logoutSession() },
+                                        onShowMessage = { viewModel.showMessage(it) }
+                                    )
+                                }
                             }
                         }
                     }
@@ -474,6 +606,9 @@ fun VastumEstateMarketplaceApp(
         NotificationsDialog(
             notifications = allNotifications,
             onMarkAllRead = { viewModel.markAllNotificationsRead() },
+            onSendCuteAlertNow = {
+                requestNotifPermissionThen { viewModel.sendCuteEngagementNotificationNow() }
+            },
             onDismiss = { showNotificationsModal = false }
         )
     }

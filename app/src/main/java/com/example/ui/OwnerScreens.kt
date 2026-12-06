@@ -1,7 +1,9 @@
 package com.example.ui
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -19,23 +21,33 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddAPhoto
 import androidx.compose.material.icons.filled.AddBusiness
+import androidx.compose.material.icons.filled.Apartment
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.Badge
+import androidx.compose.material.icons.filled.CurrencyRupee
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Payment
-import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Phone
+import androidx.compose.material.icons.filled.PinDrop
+import androidx.compose.material.icons.filled.SquareFoot
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Badge
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -62,15 +74,23 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
+import coil.compose.AsyncImage
 import com.example.data.PaymentTransactionEntity
 import com.example.data.PlatformConfigEntity
 import com.example.data.PropertyCategories
 import com.example.data.PropertyEntity
 import com.example.data.SiteVisitEntity
+import com.example.data.formatIndianRupees
+import java.io.File
 
 val STANDARD_AMENITIES = listOf(
     "Vaastu Compliant",
@@ -82,16 +102,6 @@ val STANDARD_AMENITIES = listOf(
     "Parking",
     "Fire Safety",
     "Gym"
-)
-
-val MANDATORY_ANGLE_PRESETS = listOf(
-    "Front View",
-    "Back View",
-    "Left Side",
-    "Right Side",
-    "Living Room",
-    "Bedroom / Hall",
-    "Outside View"
 )
 
 @Composable
@@ -209,50 +219,61 @@ fun OwnerDashboardScreen(
             }
         }
 
-        items(allPayments, key = { "pay_${it.id}" }) { payment ->
-            Card(
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(14.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+        if (allPayments.isEmpty()) {
+            item {
+                EmptyMarketplaceState(
+                    title = "No Payments Yet",
+                    subtitle = "Your live listing registration receipts will appear here after you publish a property."
+                )
+            }
+        } else {
+            items(allPayments, key = { "pay_${it.id}" }) { payment ->
+                Card(
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = payment.propertyTitle,
-                            style = MaterialTheme.typography.titleMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = payment.invoiceNumber,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Column(horizontalAlignment = Alignment.End) {
-                        Text(
-                            text = "₹%,d".format(payment.totalAmountInr),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.primary,
-                            maxLines = 1
-                        )
-                        Badge(
-                            containerColor = if (payment.status == "CAPTURED") Color(0xFF1B5E20) else MaterialTheme.colorScheme.error,
-                            contentColor = Color.White
-                        ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = payment.status,
+                                text = payment.propertyTitle,
+                                style = MaterialTheme.typography.titleMedium,
                                 maxLines = 1,
-                                softWrap = false,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                overflow = TextOverflow.Ellipsis
                             )
+                            Text(
+                                text = payment.invoiceNumber,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text(
+                                text = "₹%,d".format(payment.totalAmountInr),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                            Badge(
+                                containerColor = if (payment.status == "CAPTURED") Color(0xFF1B5E20) else MaterialTheme.colorScheme.error,
+                                contentColor = Color.White
+                            ) {
+                                Text(
+                                    text = payment.status,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
                         }
                     }
                 }
@@ -294,22 +315,69 @@ fun OwnerAddPropertyWizardScreen(
     draft: OwnerWizardDraft,
     platformConfig: PlatformConfigEntity,
     onUpdateDraft: ((OwnerWizardDraft) -> OwnerWizardDraft) -> Unit,
-    onCompleteRazorpayPublish: () -> Unit,
+    onCompleteRazorpayPublish: (Boolean) -> Unit,
     onShowMessage: (String) -> Unit
 ) {
     var showRazorpayCheckoutSheet by remember { mutableStateOf(false) }
+    val minPhotosRequired = PropertyCategories.requiredMinPhotos(draft.propertyCategory)
+    val context = LocalContext.current
+    var pendingCameraFile by remember { mutableStateOf<File?>(null) }
 
-    val photoPickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.PickMultipleVisualMedia(6)
-    ) { uris ->
-        if (uris.isNotEmpty()) {
-            val addedLabels = uris.mapIndexed { idx, _ ->
-                "Photo #${draft.selectedPhotoAngles.size + idx + 1}"
-            }
+    val takePictureLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.TakePicture()
+    ) { success ->
+        val file = pendingCameraFile
+        if (success && file != null && file.exists() && file.length() > 0L) {
+            val savedUri = Uri.fromFile(file).toString()
+            val newCount = draft.capturedPhotoUris.size + 1
             onUpdateDraft {
-                it.copy(selectedPhotoAngles = (it.selectedPhotoAngles + addedLabels).distinct())
+                it.copy(capturedPhotoUris = it.capturedPhotoUris + savedUri)
             }
-            onShowMessage("Added ${uris.size} photos.")
+            onShowMessage("Camera photo #$newCount captured!")
+        } else {
+            file?.delete()
+            onShowMessage("Camera photo cancelled.")
+        }
+        pendingCameraFile = null
+    }
+
+    fun launchCameraCapture() {
+        try {
+            val photosDir = File(context.filesDir, "property_photos").apply {
+                if (!exists()) mkdirs()
+            }
+            val photoFile = File(photosDir, "hmt_prop_${System.currentTimeMillis()}.jpg")
+            pendingCameraFile = photoFile
+            val contentUri = FileProvider.getUriForFile(
+                context,
+                "${context.packageName}.fileprovider",
+                photoFile
+            )
+            takePictureLauncher.launch(contentUri)
+        } catch (e: Exception) {
+            onShowMessage("Unable to open camera: ${e.message ?: "Camera unavailable"}")
+        }
+    }
+
+    val cameraPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            launchCameraCapture()
+        } else {
+            onShowMessage("Camera permission is required to capture property photos.")
+        }
+    }
+
+    fun requestCameraAndCapture() {
+        val hasCameraPerm = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.CAMERA
+        ) == PackageManager.PERMISSION_GRANTED
+        if (hasCameraPerm) {
+            launchCameraCapture()
+        } else {
+            cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
         }
     }
 
@@ -396,22 +464,49 @@ fun OwnerAddPropertyWizardScreen(
             ) {
                 when (draft.currentStep) {
                     1 -> {
-                        Text("1. Basic Info", style = MaterialTheme.typography.headlineSmall)
+                        Text("1. Basic Info", style = MaterialTheme.typography.headlineSmall, maxLines = 1)
                         OutlinedTextField(
                             value = draft.title,
                             onValueChange = { v -> onUpdateDraft { it.copy(title = v) } },
-                            label = { Text("Property Title *") },
+                            label = { Text("Property Title *", maxLines = 1, softWrap = false) },
+                            placeholder = { Text("e.g. 3 BHK House in Mahavirnagar", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            leadingIcon = { Icon(Icons.Default.Home, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                            shape = RoundedCornerShape(14.dp),
                             modifier = Modifier.fillMaxWidth().testTag("wizard_title_input"),
                             singleLine = true
                         )
                         OutlinedTextField(
                             value = draft.projectTitle,
                             onValueChange = { v -> onUpdateDraft { it.copy(projectTitle = v) } },
-                            label = { Text("Society / Building Name") },
+                            label = { Text("Society / Building Name", maxLines = 1, softWrap = false) },
+                            placeholder = { Text("e.g. Shantiniketan Park", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            leadingIcon = { Icon(Icons.Default.Apartment, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                            shape = RoundedCornerShape(14.dp),
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true
                         )
-                        Text("For Sale or Rent", style = MaterialTheme.typography.titleMedium)
+                        OutlinedTextField(
+                            value = draft.ownerName,
+                            onValueChange = { v -> onUpdateDraft { it.copy(ownerName = v) } },
+                            label = { Text("Owner Full Name *", maxLines = 1, softWrap = false) },
+                            placeholder = { Text("Enter owner name", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            leadingIcon = { Icon(Icons.Default.Person, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.fillMaxWidth().testTag("wizard_owner_name_input"),
+                            singleLine = true
+                        )
+                        OutlinedTextField(
+                            value = draft.ownerPhone,
+                            onValueChange = { v -> onUpdateDraft { it.copy(ownerPhone = v) } },
+                            label = { Text("Owner Mobile (+91) *", maxLines = 1, softWrap = false) },
+                            placeholder = { Text("e.g. +91 98XXXXXXXX", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            leadingIcon = { Icon(Icons.Default.Phone, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.fillMaxWidth().testTag("wizard_owner_phone_input"),
+                            singleLine = true
+                        )
+                        Text("For Sale or Rent", style = MaterialTheme.typography.titleMedium, maxLines = 1)
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             FilterChip(
                                 selected = draft.listingMode == "BUY",
@@ -425,12 +520,26 @@ fun OwnerAddPropertyWizardScreen(
                             )
                         }
 
-                        Text("Category", style = MaterialTheme.typography.titleMedium)
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Category", style = MaterialTheme.typography.titleMedium, maxLines = 1)
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
                             PropertyCategories.ALL.forEach { cat ->
                                 FilterChip(
                                     selected = draft.propertyCategory == cat,
-                                    onClick = { onUpdateDraft { it.copy(propertyCategory = cat) } },
+                                    onClick = {
+                                        val isNoBathDefault = cat == "Shops" ||
+                                            cat == "Commercial spaces" ||
+                                            cat == "Industrial properties" ||
+                                            cat == "Plots and land"
+                                        onUpdateDraft {
+                                            it.copy(
+                                                propertyCategory = cat,
+                                                bathrooms = if (isNoBathDefault) 0 else if (it.bathrooms == 0) 2 else it.bathrooms
+                                            )
+                                        }
+                                    },
                                     label = { Text(cat, maxLines = 1, softWrap = false) }
                                 )
                             }
@@ -439,25 +548,35 @@ fun OwnerAddPropertyWizardScreen(
                         OutlinedTextField(
                             value = draft.description,
                             onValueChange = { v -> onUpdateDraft { it.copy(description = v) } },
-                            label = { Text("Short Description") },
-                            minLines = 2,
+                            label = { Text("Short Description", maxLines = 1, softWrap = false) },
+                            placeholder = { Text("Key highlights of your property", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            leadingIcon = { Icon(Icons.Default.Description, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                            shape = RoundedCornerShape(14.dp),
+                            singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
 
                     2 -> {
-                        Text("2. Property Details", style = MaterialTheme.typography.headlineSmall)
+                        Text("2. Property Details", style = MaterialTheme.typography.headlineSmall, maxLines = 1)
                         OutlinedTextField(
                             value = draft.areaSqFt,
-                            onValueChange = { v -> onUpdateDraft { it.copy(areaSqFt = v) } },
-                            label = { Text("Area (sq. ft.) *") },
+                            onValueChange = { v -> onUpdateDraft { it.copy(areaSqFt = v.filter { ch -> ch.isDigit() }) } },
+                            label = { Text("Area (sq. ft.) *", maxLines = 1, softWrap = false) },
+                            placeholder = { Text("e.g. 1200", maxLines = 1) },
+                            leadingIcon = { Icon(Icons.Default.SquareFoot, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            shape = RoundedCornerShape(14.dp),
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true
                         )
 
                         if (PropertyCategories.requiresBedrooms(draft.propertyCategory)) {
-                            Text("Bedrooms", style = MaterialTheme.typography.titleMedium)
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("Bedrooms", style = MaterialTheme.typography.titleMedium, maxLines = 1)
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
                                 listOf(1, 2, 3, 4, 5).forEach { b ->
                                     FilterChip(
                                         selected = draft.bedrooms == b,
@@ -469,13 +588,23 @@ fun OwnerAddPropertyWizardScreen(
                         }
 
                         if (!PropertyCategories.isPlotOrLand(draft.propertyCategory)) {
-                            Text("Bathrooms", style = MaterialTheme.typography.titleMedium)
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                listOf(1, 2, 3, 4).forEach { bath ->
+                            Text("Bathrooms", style = MaterialTheme.typography.titleMedium, maxLines = 1)
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                listOf(0, 1, 2, 3, 4).forEach { bath ->
                                     FilterChip(
                                         selected = draft.bathrooms == bath,
                                         onClick = { onUpdateDraft { it.copy(bathrooms = bath) } },
-                                        label = { Text("$bath", maxLines = 1, softWrap = false) }
+                                        label = {
+                                            Text(
+                                                text = if (bath == 0) "0 (None)" else "$bath",
+                                                maxLines = 1,
+                                                softWrap = false
+                                            )
+                                        },
+                                        modifier = Modifier.testTag("wizard_bathroom_chip_$bath")
                                     )
                                 }
                             }
@@ -483,13 +612,19 @@ fun OwnerAddPropertyWizardScreen(
                             OutlinedTextField(
                                 value = draft.floorNumber,
                                 onValueChange = { v -> onUpdateDraft { it.copy(floorNumber = v) } },
-                                label = { Text("Floor") },
+                                label = { Text("Floor", maxLines = 1, softWrap = false) },
+                                placeholder = { Text("e.g. Ground Floor / 2nd Floor", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                leadingIcon = { Icon(Icons.Default.Layers, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                                shape = RoundedCornerShape(14.dp),
                                 modifier = Modifier.fillMaxWidth(),
                                 singleLine = true
                             )
 
-                            Text("Furnishing", style = MaterialTheme.typography.titleMedium)
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("Furnishing", style = MaterialTheme.typography.titleMedium, maxLines = 1)
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
                                 listOf("Unfurnished", "Semi-Furnished", "Fully Furnished").forEach { f ->
                                     FilterChip(
                                         selected = draft.furnishingStatus == f,
@@ -505,11 +640,14 @@ fun OwnerAddPropertyWizardScreen(
                                 checked = draft.parkingAvailable,
                                 onCheckedChange = { c -> onUpdateDraft { it.copy(parkingAvailable = c) } }
                             )
-                            Text("Parking Available", style = MaterialTheme.typography.bodyLarge)
+                            Text("Parking Available", style = MaterialTheme.typography.bodyLarge, maxLines = 1)
                         }
 
-                        Text("Facilities", style = MaterialTheme.typography.titleMedium)
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Facilities", style = MaterialTheme.typography.titleMedium, maxLines = 1)
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
                             STANDARD_AMENITIES.forEach { amenity ->
                                 val selected = draft.selectedAmenities.contains(amenity)
                                 FilterChip(
@@ -528,22 +666,55 @@ fun OwnerAddPropertyWizardScreen(
                     }
 
                     3 -> {
-                        Text("3. Price (₹)", style = MaterialTheme.typography.headlineSmall)
+                        Text("3. Price (₹)", style = MaterialTheme.typography.headlineSmall, maxLines = 1)
+                        val parsedRupees = draft.priceInRupees.filter { it.isDigit() }.toLongOrNull() ?: 0L
                         OutlinedTextField(
-                            value = draft.priceInLakhs,
-                            onValueChange = { v -> onUpdateDraft { it.copy(priceInLakhs = v) } },
-                            label = {
-                                Text(if (draft.listingMode == "RENT") "Monthly Rent (Lakhs ₹)" else "Price (Lakhs ₹)")
+                            value = draft.priceInRupees,
+                            onValueChange = { v ->
+                                onUpdateDraft { it.copy(priceInRupees = v.filter { ch -> ch.isDigit() }) }
                             },
-                            modifier = Modifier.fillMaxWidth(),
+                            label = {
+                                Text(
+                                    text = if (draft.listingMode == "RENT") "Monthly Rent (₹) *" else "Price (₹) *",
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            },
+                            placeholder = {
+                                Text(
+                                    text = if (draft.listingMode == "RENT") "e.g. 15000" else "e.g. 4500000",
+                                    maxLines = 1
+                                )
+                            },
+                            leadingIcon = { Icon(Icons.Default.CurrencyRupee, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("wizard_price_inr_input"),
                             singleLine = true
                         )
+                        if (parsedRupees > 0L) {
+                            Text(
+                                text = "Entered: ${formatIndianRupees(parsedRupees)}${if (draft.listingMode == "RENT") " / month" else ""}",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
 
                         if (draft.listingMode == "RENT") {
                             OutlinedTextField(
-                                value = draft.securityDepositLakhs,
-                                onValueChange = { v -> onUpdateDraft { it.copy(securityDepositLakhs = v) } },
-                                label = { Text("Deposit (Lakhs ₹)") },
+                                value = draft.securityDepositRupees,
+                                onValueChange = { v ->
+                                    onUpdateDraft { it.copy(securityDepositRupees = v.filter { ch -> ch.isDigit() }) }
+                                },
+                                label = { Text("Security Deposit (₹)", maxLines = 1, softWrap = false) },
+                                placeholder = { Text("e.g. 30000", maxLines = 1) },
+                                leadingIcon = { Icon(Icons.Default.CurrencyRupee, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                shape = RoundedCornerShape(14.dp),
                                 modifier = Modifier.fillMaxWidth(),
                                 singleLine = true
                             )
@@ -551,8 +722,14 @@ fun OwnerAddPropertyWizardScreen(
 
                         OutlinedTextField(
                             value = draft.maintenanceInr,
-                            onValueChange = { v -> onUpdateDraft { it.copy(maintenanceInr = v) } },
-                            label = { Text("Maintenance (₹/month)") },
+                            onValueChange = { v ->
+                                onUpdateDraft { it.copy(maintenanceInr = v.filter { ch -> ch.isDigit() }) }
+                            },
+                            label = { Text("Maintenance (₹ / month)", maxLines = 1, softWrap = false) },
+                            placeholder = { Text("e.g. 1000", maxLines = 1) },
+                            leadingIcon = { Icon(Icons.Default.CurrencyRupee, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            shape = RoundedCornerShape(14.dp),
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true
                         )
@@ -562,20 +739,24 @@ fun OwnerAddPropertyWizardScreen(
                                 checked = draft.isNegotiable,
                                 onCheckedChange = { c -> onUpdateDraft { it.copy(isNegotiable = c) } }
                             )
-                            Text("Price Negotiable", style = MaterialTheme.typography.bodyLarge)
+                            Text("Price Negotiable", style = MaterialTheme.typography.bodyLarge, maxLines = 1)
                         }
                     }
 
                     4 -> {
-                        Text("4. Himmatnagar Address", style = MaterialTheme.typography.headlineSmall)
+                        Text("4. Himmatnagar Address", style = MaterialTheme.typography.headlineSmall, maxLines = 1)
                         Text(
                             text = "City: Himmatnagar (383001)",
                             style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.primary
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1
                         )
 
-                        Text("Select Area", style = MaterialTheme.typography.titleMedium)
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Select Area", style = MaterialTheme.typography.titleMedium, maxLines = 1)
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
                             com.example.data.HimmatnagarRegions.HIMMATNAGAR_LOCALITIES
                                 .filter { it != "All Himmatnagar Areas" }
                                 .forEach { loc ->
@@ -597,28 +778,41 @@ fun OwnerAddPropertyWizardScreen(
                         OutlinedTextField(
                             value = draft.locality,
                             onValueChange = { v -> onUpdateDraft { it.copy(locality = v) } },
-                            label = { Text("Area / Locality") },
+                            label = { Text("Area / Locality", maxLines = 1, softWrap = false) },
+                            placeholder = { Text("e.g. Mahavirnagar", maxLines = 1) },
+                            leadingIcon = { Icon(Icons.Default.LocationOn, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                            shape = RoundedCornerShape(14.dp),
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true
                         )
                         OutlinedTextField(
                             value = draft.fullAddress,
                             onValueChange = { v -> onUpdateDraft { it.copy(fullAddress = v) } },
-                            label = { Text("Full Address") },
+                            label = { Text("Full Address", maxLines = 1, softWrap = false) },
+                            placeholder = { Text("Plot / Shop No., Street, Landmark", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            leadingIcon = { Icon(Icons.Default.PinDrop, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                            shape = RoundedCornerShape(14.dp),
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true
                         )
                         OutlinedTextField(
                             value = draft.pinCode,
-                            onValueChange = { v -> onUpdateDraft { it.copy(pinCode = v) } },
-                            label = { Text("PIN Code") },
+                            onValueChange = { v -> onUpdateDraft { it.copy(pinCode = v.filter { ch -> ch.isDigit() }.take(6)) } },
+                            label = { Text("PIN Code", maxLines = 1, softWrap = false) },
+                            placeholder = { Text("383001", maxLines = 1) },
+                            leadingIcon = { Icon(Icons.Default.LocationOn, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            shape = RoundedCornerShape(14.dp),
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true
                         )
                         OutlinedTextField(
                             value = draft.reraId,
                             onValueChange = { v -> onUpdateDraft { it.copy(reraId = v) } },
-                            label = { Text("RERA Number") },
+                            label = { Text("RERA Number (Optional)", maxLines = 1, softWrap = false) },
+                            placeholder = { Text("Optional", maxLines = 1) },
+                            leadingIcon = { Icon(Icons.Default.Badge, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                            shape = RoundedCornerShape(14.dp),
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true
                         )
@@ -634,11 +828,12 @@ fun OwnerAddPropertyWizardScreen(
                                 }
                                 onShowMessage("Location pinned in ${draft.locality}, Himmatnagar.")
                             },
+                            shape = RoundedCornerShape(14.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 48.dp)
                         ) {
-                            Icon(Icons.Default.LocationOn, contentDescription = null)
+                            Icon(Icons.Default.LocationOn, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(6.dp))
                             Text("Pin Himmatnagar GPS", maxLines = 1, softWrap = false)
                         }
@@ -646,72 +841,56 @@ fun OwnerAddPropertyWizardScreen(
 
                     5 -> {
                         Text(
-                            text = "5. Photos (${draft.selectedPhotoAngles.size}/3 Min)",
+                            text = "5. Camera Photos (${draft.capturedPhotoUris.size}/$minPhotosRequired Min)",
                             style = MaterialTheme.typography.headlineSmall
                         )
                         Text(
-                            text = "Add at least 3 property photos.",
+                            text = if (minPhotosRequired == 2) {
+                                "Camera only (no gallery): take at least 2 live photos of your shop."
+                            } else {
+                                "Camera only (no gallery): take at least 3 live photos of your property."
+                            },
                             style = MaterialTheme.typography.bodyLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
 
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        Button(
+                            onClick = { requestCameraAndCapture() },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.secondary
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 52.dp)
+                                .testTag("capture_camera_photo_btn")
                         ) {
-                            Button(
-                                onClick = {
-                                    photoPickerLauncher.launch(
-                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                                    )
-                                },
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .defaultMinSize(minHeight = 48.dp)
-                            ) {
-                                Icon(Icons.Default.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Gallery", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
-                            }
-                            OutlinedButton(
-                                onClick = {
-                                    val nextAngle = MANDATORY_ANGLE_PRESETS.firstOrNull {
-                                        !draft.selectedPhotoAngles.contains(it)
-                                    } ?: "Photo #${draft.selectedPhotoAngles.size + 1}"
-                                    onUpdateDraft {
-                                        it.copy(selectedPhotoAngles = it.selectedPhotoAngles + nextAngle)
-                                    }
-                                },
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .defaultMinSize(minHeight = 48.dp)
-                            ) {
-                                Icon(Icons.Default.AddAPhoto, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Add Photo", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
-                            }
+                            Icon(Icons.Default.AddAPhoto, contentDescription = null, modifier = Modifier.size(20.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Take Photo with Camera",
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
 
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            MANDATORY_ANGLE_PRESETS.forEach { preset ->
-                                val included = draft.selectedPhotoAngles.contains(preset)
-                                FilterChip(
-                                    selected = included,
-                                    onClick = {
-                                        onUpdateDraft {
-                                            val updated = if (included) it.selectedPhotoAngles - preset
-                                            else it.selectedPhotoAngles + preset
-                                            it.copy(selectedPhotoAngles = updated)
-                                        }
-                                    },
-                                    label = { Text(preset, maxLines = 1, softWrap = false) }
+                        if (draft.capturedPhotoUris.isEmpty()) {
+                            Card(
+                                colors = CardDefaults.cardColors(
+                                    containerColor = MaterialTheme.colorScheme.surfaceVariant
+                                ),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = "No camera photos taken yet. Tap 'Take Photo with Camera' above.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(14.dp)
                                 )
                             }
                         }
 
-                        draft.selectedPhotoAngles.forEachIndexed { idx, angleLabel ->
+                        draft.capturedPhotoUris.forEachIndexed { idx, photoUri ->
                             Card(
                                 colors = CardDefaults.cardColors(
                                     containerColor = MaterialTheme.colorScheme.surfaceVariant
@@ -721,38 +900,53 @@ fun OwnerAddPropertyWizardScreen(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(10.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text(
-                                        text = "${idx + 1}. $angleLabel",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f)
+                                    AsyncImage(
+                                        model = photoUri,
+                                        contentDescription = "Camera Photo ${idx + 1}",
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier
+                                            .size(60.dp)
+                                            .clip(RoundedCornerShape(10.dp))
                                     )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "Camera Photo #${idx + 1}",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = if (idx == 0) "Cover Image" else "Verified Live Capture",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1
+                                        )
+                                    }
                                     Row {
                                         if (idx > 0) {
                                             IconButton(
                                                 onClick = {
-                                                    val list = draft.selectedPhotoAngles.toMutableList()
+                                                    val list = draft.capturedPhotoUris.toMutableList()
                                                     val tmp = list[idx - 1]
                                                     list[idx - 1] = list[idx]
                                                     list[idx] = tmp
-                                                    onUpdateDraft { it.copy(selectedPhotoAngles = list) }
+                                                    onUpdateDraft { it.copy(capturedPhotoUris = list) }
                                                 }
                                             ) {
                                                 Icon(Icons.Default.ArrowUpward, contentDescription = "Move Up")
                                             }
                                         }
-                                        if (idx < draft.selectedPhotoAngles.lastIndex) {
+                                        if (idx < draft.capturedPhotoUris.lastIndex) {
                                             IconButton(
                                                 onClick = {
-                                                    val list = draft.selectedPhotoAngles.toMutableList()
+                                                    val list = draft.capturedPhotoUris.toMutableList()
                                                     val tmp = list[idx + 1]
                                                     list[idx + 1] = list[idx]
                                                     list[idx] = tmp
-                                                    onUpdateDraft { it.copy(selectedPhotoAngles = list) }
+                                                    onUpdateDraft { it.copy(capturedPhotoUris = list) }
                                                 }
                                             ) {
                                                 Icon(Icons.Default.ArrowDownward, contentDescription = "Move Down")
@@ -761,13 +955,15 @@ fun OwnerAddPropertyWizardScreen(
                                         IconButton(
                                             onClick = {
                                                 onUpdateDraft {
-                                                    it.copy(selectedPhotoAngles = it.selectedPhotoAngles - angleLabel)
+                                                    val list = it.capturedPhotoUris.toMutableList()
+                                                    if (idx in list.indices) list.removeAt(idx)
+                                                    it.copy(capturedPhotoUris = list)
                                                 }
                                             }
                                         ) {
                                             Icon(
                                                 Icons.Default.Delete,
-                                                contentDescription = "Delete",
+                                                contentDescription = "Delete Photo",
                                                 tint = MaterialTheme.colorScheme.error
                                             )
                                         }
@@ -776,9 +972,9 @@ fun OwnerAddPropertyWizardScreen(
                             }
                         }
 
-                        if (draft.selectedPhotoAngles.size < 3) {
+                        if (draft.capturedPhotoUris.size < minPhotosRequired) {
                             Text(
-                                text = "Minimum 3 photos required.",
+                                text = "Minimum $minPhotosRequired camera photos required for ${draft.propertyCategory}.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.error
                             )
@@ -787,6 +983,15 @@ fun OwnerAddPropertyWizardScreen(
 
                     6 -> {
                         Text("6. Preview", style = MaterialTheme.typography.headlineSmall)
+                        val previewRupees = draft.priceInRupees.filter { it.isDigit() }.toLongOrNull() ?: 0L
+                        val formattedPreviewPrice = if (previewRupees > 0L) {
+                            val base = formatIndianRupees(previewRupees)
+                            if (draft.listingMode == "RENT") "$base / mo" else base
+                        } else {
+                            "Price not entered"
+                        }
+                        val bathSummary = if (draft.bathrooms == 0) "0 Bathrooms" else "${draft.bathrooms} Bathrooms"
+
                         Card(
                             shape = RoundedCornerShape(16.dp),
                             colors = CardDefaults.cardColors(
@@ -797,12 +1002,26 @@ fun OwnerAddPropertyWizardScreen(
                                 modifier = Modifier.padding(16.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
+                                if (draft.capturedPhotoUris.isNotEmpty()) {
+                                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        items(draft.capturedPhotoUris) { uriStr ->
+                                            AsyncImage(
+                                                model = uriStr,
+                                                contentDescription = "Captured Property Photo",
+                                                contentScale = ContentScale.Crop,
+                                                modifier = Modifier
+                                                    .size(width = 110.dp, height = 80.dp)
+                                                    .clip(RoundedCornerShape(10.dp))
+                                            )
+                                        }
+                                    }
+                                }
                                 Text(
                                     text = draft.title.ifBlank { "Untitled Property" },
                                     style = MaterialTheme.typography.titleLarge
                                 )
                                 Text(
-                                    text = "${draft.propertyCategory} • ${draft.areaSqFt} sq.ft",
+                                    text = "${draft.propertyCategory} • ${draft.areaSqFt} sq.ft • $bathSummary",
                                     style = MaterialTheme.typography.bodyLarge
                                 )
                                 Text(
@@ -810,7 +1029,7 @@ fun OwnerAddPropertyWizardScreen(
                                     style = MaterialTheme.typography.bodyMedium
                                 )
                                 Text(
-                                    text = "₹${draft.priceInLakhs} Lakhs • ${draft.selectedPhotoAngles.size} Photos",
+                                    text = "$formattedPreviewPrice • ${draft.capturedPhotoUris.size} Camera Photos",
                                     style = MaterialTheme.typography.titleMedium,
                                     color = MaterialTheme.colorScheme.primary
                                 )
@@ -819,72 +1038,67 @@ fun OwnerAddPropertyWizardScreen(
                     }
 
                     7 -> {
-                        Text("7. Plan & Pay", style = MaterialTheme.typography.headlineSmall)
+                        Text("7. Registration Fee", style = MaterialTheme.typography.headlineSmall)
 
-                        val plans = listOf(
-                            "Standard (${platformConfig.listingValidityDays} Days)" to platformConfig.standardListingFeeInr,
-                            "Featured (90 Days)" to platformConfig.featuredListingFeeInr
-                        )
-
-                        plans.forEach { (planName, fee) ->
-                            val selected = draft.selectedPlanType.startsWith(planName.substringBefore(" "))
-                            Card(
-                                shape = RoundedCornerShape(16.dp),
-                                colors = CardDefaults.cardColors(
-                                    containerColor = if (selected) MaterialTheme.colorScheme.primaryContainer
-                                    else MaterialTheme.colorScheme.surfaceVariant
-                                ),
+                        val regFee = platformConfig.standardListingFeeInr
+                        Card(
+                            shape = RoundedCornerShape(16.dp),
+                            colors = CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.primaryContainer
+                            ),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clickable {
-                                        onUpdateDraft { it.copy(selectedPlanType = planName) }
-                                    }
+                                    .padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(16.dp),
+                                    modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
-                                        text = planName,
+                                        text = "Owner Registration (${platformConfig.listingValidityDays} Days)",
                                         style = MaterialTheme.typography.titleMedium,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.weight(1f)
                                     )
                                     Spacer(modifier = Modifier.width(8.dp))
                                     Text(
-                                        text = "₹$fee",
-                                        style = MaterialTheme.typography.titleLarge,
+                                        text = "₹%,d".format(regFee),
+                                        style = MaterialTheme.typography.headlineSmall,
                                         color = MaterialTheme.colorScheme.primary,
                                         maxLines = 1,
                                         softWrap = false
                                     )
                                 }
+                                Text(
+                                    text = "One-time fee to list for Sale or Rent. Your property goes live immediately on the Buyer side.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                )
                             }
-                        }
-
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Checkbox(
-                                checked = draft.applyPromoCode,
-                                onCheckedChange = { c -> onUpdateDraft { it.copy(applyPromoCode = c) } }
-                            )
-                            Text(
-                                text = "Use ${platformConfig.promoCode} (${platformConfig.promoDiscountPercent}% Off)",
-                                style = MaterialTheme.typography.bodyLarge
-                            )
                         }
 
                         Button(
                             onClick = {
-                                if (draft.selectedPhotoAngles.size < 3) {
-                                    onShowMessage("Add at least 3 photos in Step 5.")
-                                    onUpdateDraft { it.copy(currentStep = 5) }
-                                } else if (draft.title.isBlank()) {
+                                val enteredRupees = draft.priceInRupees.filter { it.isDigit() }.toLongOrNull() ?: 0L
+                                if (draft.title.isBlank()) {
                                     onShowMessage("Enter property title in Step 1.")
                                     onUpdateDraft { it.copy(currentStep = 1) }
+                                } else if (draft.ownerName.isBlank() || draft.ownerPhone.isBlank()) {
+                                    onShowMessage("Enter owner name & mobile in Step 1.")
+                                    onUpdateDraft { it.copy(currentStep = 1) }
+                                } else if (enteredRupees <= 0L) {
+                                    onShowMessage("Enter property price in ₹ in Step 3.")
+                                    onUpdateDraft { it.copy(currentStep = 3) }
+                                } else if (draft.capturedPhotoUris.size < minPhotosRequired) {
+                                    onShowMessage("Capture at least $minPhotosRequired camera photos in Step 5.")
+                                    onUpdateDraft { it.copy(currentStep = 5) }
                                 } else {
                                     showRazorpayCheckoutSheet = true
                                 }
@@ -899,7 +1113,7 @@ fun OwnerAddPropertyWizardScreen(
                         ) {
                             Icon(Icons.Default.Payment, contentDescription = null)
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("Pay & Publish", maxLines = 1, softWrap = false)
+                            Text("Pay ₹$regFee & Publish", maxLines = 1, softWrap = false)
                         }
                     }
                 }
@@ -924,8 +1138,10 @@ fun OwnerAddPropertyWizardScreen(
                     if (draft.currentStep < 7) {
                         Button(
                             onClick = {
-                                if (draft.currentStep == 5 && draft.selectedPhotoAngles.size < 3) {
-                                    onShowMessage("Minimum 3 photos required.")
+                                if (draft.currentStep == 3 && (draft.priceInRupees.filter { it.isDigit() }.toLongOrNull() ?: 0L) <= 0L) {
+                                    onShowMessage("Please enter a valid price in ₹.")
+                                } else if (draft.currentStep == 5 && draft.capturedPhotoUris.size < minPhotosRequired) {
+                                    onShowMessage("Capture at least $minPhotosRequired camera photos for ${draft.propertyCategory}.")
                                 } else {
                                     onUpdateDraft { it.copy(currentStep = (it.currentStep + 1).coerceAtMost(7)) }
                                 }
@@ -944,44 +1160,61 @@ fun OwnerAddPropertyWizardScreen(
     }
 
     if (showRazorpayCheckoutSheet) {
-        val rawFee = if (draft.selectedPlanType.contains("Featured")) {
-            platformConfig.featuredListingFeeInr
-        } else {
-            platformConfig.standardListingFeeInr
-        }
-        val discountedBase = if (draft.applyPromoCode) {
-            (rawFee * (100 - platformConfig.promoDiscountPercent)) / 100
-        } else {
-            rawFee
-        }
-        val gst = (discountedBase * 0.18).toInt()
-        val totalPayable = discountedBase + gst
+        val regFee = platformConfig.standardListingFeeInr
 
         AlertDialog(
             onDismissRequest = { showRazorpayCheckoutSheet = false },
-            title = { Text("Razorpay Payment", style = MaterialTheme.typography.headlineSmall) },
+            title = { Text("Registration Payment", style = MaterialTheme.typography.headlineSmall) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(draft.title, style = MaterialTheme.typography.titleMedium)
-                    HorizontalDivider()
-                    Text("Fee: ₹$discountedBase", style = MaterialTheme.typography.bodyLarge)
-                    Text("GST (18%): ₹$gst", style = MaterialTheme.typography.bodyLarge)
                     Text(
-                        text = "Total: ₹$totalPayable",
-                        style = MaterialTheme.typography.titleLarge,
-                        color = MaterialTheme.colorScheme.primary
+                        text = "Owner: ${draft.ownerName} • ${draft.ownerPhone}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    HorizontalDivider()
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Registration Fee", style = MaterialTheme.typography.bodyLarge)
+                        Text(
+                            text = "₹%,d".format(regFee),
+                            style = MaterialTheme.typography.titleLarge,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    if (platformConfig.testingBypassEnabled) {
+                        Button(
+                            onClick = {
+                                showRazorpayCheckoutSheet = false
+                                onCompleteRazorpayPublish(true)
+                            },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.secondary
+                            ),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("owner_bypass_payment_btn")
+                        ) {
+                            Text("Bypass Payment (Testing Mode)", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
                 }
             },
             confirmButton = {
                 Button(
                     onClick = {
                         showRazorpayCheckoutSheet = false
-                        onCompleteRazorpayPublish()
+                        onCompleteRazorpayPublish(false)
                     },
                     modifier = Modifier.testTag("razorpay_pay_now_confirm_btn")
                 ) {
-                    Text("Pay ₹$totalPayable", maxLines = 1, softWrap = false)
+                    Text("Pay ₹$regFee", maxLines = 1, softWrap = false)
                 }
             },
             dismissButton = {
@@ -1020,8 +1253,18 @@ fun OwnerMyPropertiesScreen(
         item {
             Text(
                 text = "My Listings (${properties.size})",
-                style = MaterialTheme.typography.headlineSmall
+                style = MaterialTheme.typography.headlineSmall,
+                maxLines = 1
             )
+        }
+
+        if (properties.isEmpty()) {
+            item {
+                EmptyMarketplaceState(
+                    title = "No Properties Listed Yet",
+                    subtitle = "Tap the Post tab below to list your first live property in Himmatnagar."
+                )
+            }
         }
 
         items(properties, key = { "owner_prop_${it.id}" }) { property ->
